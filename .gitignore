@@ -1,0 +1,12 @@
+build/
+logs/
+result/
+data/
+datasets/
+*.log
+*.aux
+*.out
+*.pyc
+__pycache__/
+task_plan.md
+notes.md
