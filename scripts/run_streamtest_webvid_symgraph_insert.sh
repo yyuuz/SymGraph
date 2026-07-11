@@ -5,20 +5,20 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 source "${SCRIPT_DIR}/common.sh"
 
-ROOT="${SYNAPSE_ROOT}"
-BUILD_DIR="${SYNAPSE_BUILD_DIR}"
-INPUT_ROOT="${SYNAPSE_DATA_ROOT}"
+ROOT="${SYMGRAPH_ROOT}"
+BUILD_DIR="${SYMGRAPH_BUILD_DIR}"
+INPUT_ROOT="${SYMGRAPH_DATA_ROOT}"
 STREAM_INPUT_ROOT="${INPUT_ROOT}/streamtest/webvid"
-RUNS_ROOT="${ROOT}/data/streamtest/webvid/synapse/runs"
+RUNS_ROOT="${ROOT}/data/streamtest/webvid/symgraph/runs"
 GT_DIR="${STREAM_INPUT_ROOT}/gt"
 
 RUN_ID=${1:-$(date +%Y%m%d_%H%M%S)}
 INSERT_THREADS=${2:-64}
 SEARCH_THREADS=${3:-1}
 OUTPUT_ROOT="${RUNS_ROOT}/${RUN_ID}"
-LATEST_LINK="${ROOT}/data/streamtest/webvid/synapse/latest"
-RESUME_CHECKPOINT_DIR="${ROOT}/data/streamtest/webvid/synapse/run/checkpoints/base_1250000"
-RESUME_INDEX_PATH="${RESUME_CHECKPOINT_DIR}/synapse.index"
+LATEST_LINK="${ROOT}/data/streamtest/webvid/symgraph/latest"
+RESUME_CHECKPOINT_DIR="${ROOT}/data/streamtest/webvid/symgraph/run/checkpoints/base_1250000"
+RESUME_INDEX_PATH="${RESUME_CHECKPOINT_DIR}/symgraph.index"
 RESUME_BASE_SIZE=1250000
 RESUME_INSERT_SECONDS=0
 RESUME_SETUP_SECONDS=0
@@ -39,8 +39,8 @@ K=10
 CHECKPOINTS=(1250000 1375500 1501000 1626500 1877500 2128500 2505000)
 L_VALUES=(50 60 70 80 90 100 120 150 200 260 320 400 500)
 
-CSV_PATH="${OUTPUT_ROOT}/synapse_webvid_streaming_insert.csv"
-LOG_PATH="${OUTPUT_ROOT}/synapse_webvid_streaming_insert.log"
+CSV_PATH="${OUTPUT_ROOT}/symgraph_webvid_streaming_insert.csv"
+LOG_PATH="${OUTPUT_ROOT}/symgraph_webvid_streaming_insert.log"
 
 for value_name in INSERT_THREADS SEARCH_THREADS; do
   value="${!value_name}"
@@ -54,8 +54,8 @@ mkdir -p "${OUTPUT_ROOT}"
 mkdir -p "${OUTPUT_ROOT}/checkpoints"
 ln -sfn "${OUTPUT_ROOT}" "${LATEST_LINK}"
 
-if [[ ! -x "${BUILD_DIR}/tests/test_streaming_insert_synapse" ]]; then
-  echo "test_streaming_insert_synapse 不存在，请先在 ${BUILD_DIR} 完成编译。"
+if [[ ! -x "${BUILD_DIR}/tests/test_streaming_insert_symgraph" ]]; then
+  echo "test_streaming_insert_symgraph 不存在，请先在 ${BUILD_DIR} 完成编译。"
   exit 1
 fi
 if [[ ! -f "${RESUME_INDEX_PATH}" ]]; then
@@ -64,7 +64,7 @@ if [[ ! -f "${RESUME_INDEX_PATH}" ]]; then
 fi
 
 echo "============================================"
-echo "SYNAPSE WebVid Streaming Insert"
+echo "SYMGRAPH WebVid Streaming Insert"
 echo "============================================"
 echo "Start time: $(date)"
 echo "Run ID: ${RUN_ID}"
@@ -88,7 +88,7 @@ echo ""
 
 cd "${BUILD_DIR}"
 
-./tests/test_streaming_insert_synapse \
+./tests/test_streaming_insert_symgraph \
   --data_type "${DATA_TYPE}" \
   --dist "${DIST}" \
   --key_init_path "${K0_PATH}" \

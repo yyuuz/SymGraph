@@ -1,7 +1,7 @@
-#include "index_synapse_common.h"
+#include "index_symgraph_common.h"
 
 namespace efanna2e {
-void IndexSynapse::SearchKeyGraphInternal(NeighborPriorityQueue& search_queue, const float* query,
+void IndexSymGraph::SearchKeyGraphInternal(NeighborPriorityQueue& search_queue, const float* query,
                                            uint32_t tgt, const Parameters& parameters,
                                            boost::dynamic_bitset<>& visited,
                                            std::vector<Neighbor>& full_retset) {
@@ -46,7 +46,7 @@ void IndexSynapse::SearchKeyGraphInternal(NeighborPriorityQueue& search_queue, c
     }
 }
 
-void IndexSynapse::SearchQueryGraphInternal(NeighborPriorityQueue& search_queue, const float* query,
+void IndexSymGraph::SearchQueryGraphInternal(NeighborPriorityQueue& search_queue, const float* query,
                                              uint32_t tgt, const Parameters& parameters,
                                              boost::dynamic_bitset<>& visited,
                                              std::vector<Neighbor>& full_retset) {
@@ -92,7 +92,7 @@ void IndexSynapse::SearchQueryGraphInternal(NeighborPriorityQueue& search_queue,
     }
 }
 
-void IndexSynapse::PruneCandidates(std::vector<Neighbor>& candidates, const float* query, uint32_t tgt,
+void IndexSymGraph::PruneCandidates(std::vector<Neighbor>& candidates, const float* query, uint32_t tgt,
                                     const float* data, const Parameters& parameters,
                                     std::vector<uint32_t>& pruned_list) {
     uint32_t M_pjbp = parameters.Get<uint32_t>("M_pjbp");
@@ -114,7 +114,7 @@ void IndexSynapse::PruneCandidates(std::vector<Neighbor>& candidates, const floa
     std::sort(unique_candidates.begin(), unique_candidates.end());
 
     std::vector<uint32_t> result;
-    result.reserve(M_pjbp * SYNAPSE_SLACK);
+    result.reserve(M_pjbp * SYMGRAPH_SLACK);
     result.push_back(unique_candidates[0].id);
 
     // RNG-style pruning
@@ -143,7 +143,7 @@ void IndexSynapse::PruneCandidates(std::vector<Neighbor>& candidates, const floa
     pruned_list = result;
 }
 
-void IndexSynapse::PruneCandidatesCrossModal(
+void IndexSymGraph::PruneCandidatesCrossModal(
     std::vector<uint32_t>& candidates, uint32_t tgt, const float* data, const float* cross_modal_data,
     const std::vector<std::vector<std::pair<float, uint32_t>>>& bridges, const Parameters& parameters,
     std::vector<uint32_t>& pruned_list) {
@@ -187,7 +187,7 @@ void IndexSynapse::PruneCandidatesCrossModal(
     std::sort(candidates_with_dist.begin(), candidates_with_dist.end());
 
     std::vector<uint32_t> result;
-    result.reserve(M_pjbp * SYNAPSE_SLACK);
+    result.reserve(M_pjbp * SYMGRAPH_SLACK);
     result.push_back(candidates_with_dist[0].second);
 
     // RNG-style pruning in the original modality.
@@ -222,7 +222,7 @@ void IndexSynapse::PruneCandidatesCrossModal(
     pruned_list = result;
 }
 
-void IndexSynapse::PruneConnectReverseCandidates(uint32_t tgt_node, const float* data,
+void IndexSymGraph::PruneConnectReverseCandidates(uint32_t tgt_node, const float* data,
                                                   const Parameters& parameters,
                                                   std::vector<uint32_t>& candidates) {
     // Uses same-modality distance for reverse-link pruning.
@@ -286,7 +286,7 @@ void IndexSynapse::PruneConnectReverseCandidates(uint32_t tgt_node, const float*
     candidates = result;
 }
 
-void IndexSynapse::PruneSearchCandidates(std::vector<Neighbor>& search_pool, const float* query,
+void IndexSymGraph::PruneSearchCandidates(std::vector<Neighbor>& search_pool, const float* query,
                                           uint32_t qid, const float* data, CompactGraph& modal_graph,
                                           CompactGraph& connect_graph, std::vector<std::mutex>& locks,
                                           const Parameters& parameters,
@@ -298,7 +298,7 @@ void IndexSynapse::PruneSearchCandidates(std::vector<Neighbor>& search_pool, con
     std::sort(search_pool.begin(), search_pool.end());
 
     std::vector<uint32_t> result;
-    result.reserve(M_pjbp * SYNAPSE_SLACK);
+    result.reserve(M_pjbp * SYMGRAPH_SLACK);
 
     // Get existing neighbors
     std::unordered_set<uint32_t> src_nbrs;
@@ -338,7 +338,7 @@ void IndexSynapse::PruneSearchCandidates(std::vector<Neighbor>& search_pool, con
     pruned_list = result;
 }
 
-void IndexSynapse::KeyGraphAddReverse(uint32_t src_node, const Parameters& parameters) {
+void IndexSymGraph::KeyGraphAddReverse(uint32_t src_node, const Parameters& parameters) {
     uint32_t M_pjbp = parameters.Get<uint32_t>("M_pjbp");
     uint32_t M_bridge = parameters.Get<uint32_t>("M_bridge");
 
@@ -402,7 +402,7 @@ void IndexSynapse::KeyGraphAddReverse(uint32_t src_node, const Parameters& param
     }
 }
 
-void IndexSynapse::QueryGraphAddReverse(uint32_t src_node, const Parameters& parameters) {
+void IndexSymGraph::QueryGraphAddReverse(uint32_t src_node, const Parameters& parameters) {
     uint32_t M_pjbp = parameters.Get<uint32_t>("M_pjbp");
     uint32_t M_bridge = parameters.Get<uint32_t>("M_bridge");
 
@@ -466,7 +466,7 @@ void IndexSynapse::QueryGraphAddReverse(uint32_t src_node, const Parameters& par
     }
 }
 
-void IndexSynapse::KeySupplyAddReverse(uint32_t src_node, const Parameters& parameters) {
+void IndexSymGraph::KeySupplyAddReverse(uint32_t src_node, const Parameters& parameters) {
     uint32_t M_pjbp = parameters.Get<uint32_t>("M_pjbp");
 
     std::vector<uint32_t> nbrs;
@@ -520,7 +520,7 @@ void IndexSynapse::KeySupplyAddReverse(uint32_t src_node, const Parameters& para
     }
 }
 
-void IndexSynapse::QuerySupplyAddReverse(uint32_t src_node, const Parameters& parameters) {
+void IndexSymGraph::QuerySupplyAddReverse(uint32_t src_node, const Parameters& parameters) {
     uint32_t M_pjbp = parameters.Get<uint32_t>("M_pjbp");
 
     std::vector<uint32_t> nbrs;
@@ -574,7 +574,7 @@ void IndexSynapse::QuerySupplyAddReverse(uint32_t src_node, const Parameters& pa
     }
 }
 
-void IndexSynapse::UpdateQ2KBridge(uint32_t query_id, uint32_t new_key_id, const float* new_key_vec,
+void IndexSymGraph::UpdateQ2KBridge(uint32_t query_id, uint32_t new_key_id, const float* new_key_vec,
                                     uint32_t M_bridge) {
     if (query_id >= q2k_bridge_.size()) return;
 
@@ -608,7 +608,7 @@ void IndexSynapse::UpdateQ2KBridge(uint32_t query_id, uint32_t new_key_id, const
     }
 }
 
-void IndexSynapse::UpdateK2QBridge(uint32_t key_id, uint32_t new_query_id, const float* new_query_vec,
+void IndexSymGraph::UpdateK2QBridge(uint32_t key_id, uint32_t new_query_id, const float* new_query_vec,
                                     uint32_t M_bridge) {
     if (key_id >= k2q_bridge_.size()) return;
 
@@ -642,7 +642,7 @@ void IndexSynapse::UpdateK2QBridge(uint32_t key_id, uint32_t new_query_id, const
     }
 }
 
-void IndexSynapse::PropagateBridgeK2Q(uint32_t src_node, uint32_t des_node, uint32_t M_bridge) {
+void IndexSymGraph::PropagateBridgeK2Q(uint32_t src_node, uint32_t des_node, uint32_t M_bridge) {
     // Propagate src_node's k2q_bridge to des_node
     // src_node is a new node with fresh bridge info
     // des_node is an old node that needs bridge update
@@ -666,7 +666,7 @@ void IndexSynapse::PropagateBridgeK2Q(uint32_t src_node, uint32_t des_node, uint
     }
 }
 
-void IndexSynapse::PropagateBridgeQ2K(uint32_t src_node, uint32_t des_node, uint32_t M_bridge) {
+void IndexSymGraph::PropagateBridgeQ2K(uint32_t src_node, uint32_t des_node, uint32_t M_bridge) {
     // Propagate src_node's q2k_bridge to des_node
     // src_node is a new node with fresh bridge info
     // des_node is an old node that needs bridge update
@@ -690,7 +690,7 @@ void IndexSynapse::PropagateBridgeQ2K(uint32_t src_node, uint32_t des_node, uint
     }
 }
 
-void IndexSynapse::CalculateKeyEp() {
+void IndexSymGraph::CalculateKeyEp() {
     uint32_t n = num_keys_.load();
     if (n == 0) {
         key_ep_ = 0;
@@ -726,7 +726,7 @@ void IndexSynapse::CalculateKeyEp() {
     key_ep_ = closest;
 }
 
-void IndexSynapse::CalculateQueryEp() {
+void IndexSymGraph::CalculateQueryEp() {
     uint32_t n = num_queries_.load();
     if (n == 0) {
         query_ep_ = 0;

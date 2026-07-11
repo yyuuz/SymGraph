@@ -1,6 +1,6 @@
 #pragma once
 
-#include "index_synapse.h"
+#include "index_symgraph.h"
 
 #include <omp.h>
 
@@ -19,7 +19,7 @@
 
 #include "efanna2e/exceptions.h"
 
-#define SYNAPSE_SLACK 2
+#define SYMGRAPH_SLACK 2
 
 namespace efanna2e {
 

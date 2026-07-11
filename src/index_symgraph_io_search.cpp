@@ -1,7 +1,7 @@
-#include "index_synapse_common.h"
+#include "index_symgraph_common.h"
 
 namespace efanna2e {
-void IndexSynapse::BuildSearchGraphFastPath() {
+void IndexSymGraph::BuildSearchGraphFastPath() {
     uint32_t n_keys = num_keys_.load();
     search_graph_offsets_.assign(static_cast<size_t>(n_keys) + 1, 0);
 
@@ -28,7 +28,7 @@ void IndexSynapse::BuildSearchGraphFastPath() {
     search_graph_fast_path_enabled_ = true;
 }
 
-void IndexSynapse::InvalidateSearchGraphFastPath() {
+void IndexSymGraph::InvalidateSearchGraphFastPath() {
     if (!search_graph_fast_path_enabled_ && search_graph_offsets_.empty() && search_graph_neighbors_.empty()) {
         return;
     }
@@ -37,7 +37,7 @@ void IndexSynapse::InvalidateSearchGraphFastPath() {
     search_graph_neighbors_.clear();
 }
 
-std::pair<uint32_t, uint32_t> IndexSynapse::SearchKey(const float* query, size_t k, size_t& qid,
+std::pair<uint32_t, uint32_t> IndexSymGraph::SearchKey(const float* query, size_t k, size_t& qid,
                                                        const Parameters& parameters, unsigned* indices,
                                                        std::vector<float>& res_dists) {
     uint32_t L_pq = parameters.Get<uint32_t>("L_pq");
@@ -177,7 +177,7 @@ std::pair<uint32_t, uint32_t> IndexSynapse::SearchKey(const float* query, size_t
     return std::make_pair(cmps, hops);
 }
 
-void IndexSynapse::Search(const float* query, const float* x, size_t k, const Parameters& parameters,
+void IndexSymGraph::Search(const float* query, const float* x, size_t k, const Parameters& parameters,
                           unsigned* indices, float* res_dists) {
     size_t qid = 0;
     std::vector<float> dists(k);
@@ -187,7 +187,7 @@ void IndexSynapse::Search(const float* query, const float* x, size_t k, const Pa
     }
 }
 
-void IndexSynapse::SaveIndex(const char* filename) {
+void IndexSymGraph::SaveIndex(const char* filename) {
     std::ofstream out(filename, std::ios::binary | std::ios::out);
     if (!out.is_open()) {
         throw std::runtime_error("cannot open file for saving");
@@ -253,7 +253,7 @@ void IndexSynapse::SaveIndex(const char* filename) {
     std::cout << "Index saved to " << filename << std::endl;
 }
 
-void IndexSynapse::LoadIndex(const char* filename) {
+void IndexSymGraph::LoadIndex(const char* filename) {
     std::ifstream in(filename, std::ios::binary);
     if (!in.is_open()) {
         throw std::runtime_error("cannot open file for loading");
@@ -364,7 +364,7 @@ void IndexSynapse::LoadIndex(const char* filename) {
               << ", need_normalize: " << (need_normalize ? "true" : "false") << std::endl;
 }
 
-void IndexSynapse::LoadKeyData(const char* key_file) {
+void IndexSymGraph::LoadKeyData(const char* key_file) {
     uint32_t n_pts, dim;
     load_meta<float>(key_file, n_pts, dim);
 
@@ -384,7 +384,7 @@ void IndexSynapse::LoadKeyData(const char* key_file) {
     }
 }
 
-void IndexSynapse::ReserveKeyCapacity(uint32_t total_keys, const Parameters& parameters) {
+void IndexSymGraph::ReserveKeyCapacity(uint32_t total_keys, const Parameters& parameters) {
     if (total_keys <= key_modal_graph_.size()) {
         return;
     }
@@ -406,8 +406,8 @@ void IndexSynapse::ReserveKeyCapacity(uint32_t total_keys, const Parameters& par
     k2q_bridge_locks_.swap(new_k2q_bridge_locks);
 
     for (size_t i = old_size; i < total_keys; ++i) {
-        key_modal_graph_[i].reserve(M_pjbp * SYNAPSE_SLACK);
-        key_connect_graph_[i].reserve(M_pjbp * SYNAPSE_SLACK * 2);
+        key_modal_graph_[i].reserve(M_pjbp * SYMGRAPH_SLACK);
+        key_connect_graph_[i].reserve(M_pjbp * SYMGRAPH_SLACK * 2);
         k2q_bridge_[i].reserve(M_bridge);
     }
 
@@ -415,7 +415,7 @@ void IndexSynapse::ReserveKeyCapacity(uint32_t total_keys, const Parameters& par
               << ", total_keys=" << total_keys << std::endl;
 }
 
-void IndexSynapse::ReserveQueryCapacity(uint32_t total_queries, const Parameters& parameters) {
+void IndexSymGraph::ReserveQueryCapacity(uint32_t total_queries, const Parameters& parameters) {
     if (total_queries <= query_modal_graph_.size()) {
         return;
     }
@@ -435,8 +435,8 @@ void IndexSynapse::ReserveQueryCapacity(uint32_t total_queries, const Parameters
     q2k_bridge_locks_.swap(new_q2k_bridge_locks);
 
     for (size_t i = old_size; i < total_queries; ++i) {
-        query_modal_graph_[i].reserve(M_pjbp * SYNAPSE_SLACK);
-        query_connect_graph_[i].reserve(M_pjbp * SYNAPSE_SLACK * 2);
+        query_modal_graph_[i].reserve(M_pjbp * SYMGRAPH_SLACK);
+        query_connect_graph_[i].reserve(M_pjbp * SYMGRAPH_SLACK * 2);
         q2k_bridge_[i].reserve(M_bridge);
     }
 
@@ -444,11 +444,11 @@ void IndexSynapse::ReserveQueryCapacity(uint32_t total_queries, const Parameters
               << ", total_queries=" << total_queries << std::endl;
 }
 
-void IndexSynapse::Save(const char* filename) { SaveIndex(filename); }
+void IndexSymGraph::Save(const char* filename) { SaveIndex(filename); }
 
-void IndexSynapse::Load(const char* filename) { LoadIndex(filename); }
+void IndexSymGraph::Load(const char* filename) { LoadIndex(filename); }
 
-void IndexSynapse::SaveProjectionGraph(const char* filename) {
+void IndexSymGraph::SaveProjectionGraph(const char* filename) {
     std::ofstream out(filename, std::ios::binary | std::ios::out);
     if (!out.is_open()) {
         throw std::runtime_error("cannot open file for saving projection graph");
@@ -478,7 +478,7 @@ void IndexSynapse::SaveProjectionGraph(const char* filename) {
               << ", avg_degree: " << (double)total_edges / n_keys << std::endl;
 }
 
-void IndexSynapse::LoadProjectionGraph(const char* filename) {
+void IndexSymGraph::LoadProjectionGraph(const char* filename) {
     std::ifstream in(filename, std::ios::binary);
     if (!in.is_open()) {
         throw std::runtime_error("cannot open file for loading projection graph");
@@ -515,7 +515,7 @@ void IndexSynapse::LoadProjectionGraph(const char* filename) {
               << ", need_normalize: " << (need_normalize ? "true" : "false") << std::endl;
 }
 
-void IndexSynapse::BruteForceKNN(const float* query, const float* data, uint32_t n_data, uint32_t k,
+void IndexSymGraph::BruteForceKNN(const float* query, const float* data, uint32_t n_data, uint32_t k,
                                   std::vector<uint32_t>& result) {
     std::vector<std::pair<float, uint32_t>> dists;
     dists.reserve(n_data);
@@ -529,7 +529,7 @@ void IndexSynapse::BruteForceKNN(const float* query, const float* data, uint32_t
     }
 }
 
-void IndexSynapse::SearchQueryGraph(const float* query, uint32_t k, const Parameters& parameters,
+void IndexSymGraph::SearchQueryGraph(const float* query, uint32_t k, const Parameters& parameters,
                                      std::vector<std::pair<float, uint32_t>>& results) {
     uint32_t L_pq = parameters.Get<uint32_t>("L_pjpq");
     boost::dynamic_bitset<> visited(num_queries_.load(), false);
@@ -545,7 +545,7 @@ void IndexSynapse::SearchQueryGraph(const float* query, uint32_t k, const Parame
     }
 }
 
-void IndexSynapse::SearchKeyGraph(const float* query, uint32_t k, const Parameters& parameters,
+void IndexSymGraph::SearchKeyGraph(const float* query, uint32_t k, const Parameters& parameters,
                                    std::vector<std::pair<float, uint32_t>>& results) {
     uint32_t L_pq = parameters.Get<uint32_t>("L_pjpq");
     boost::dynamic_bitset<> visited(num_keys_.load(), false);

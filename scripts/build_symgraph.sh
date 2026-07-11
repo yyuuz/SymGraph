@@ -1,7 +1,7 @@
 #!/bin/bash
-# SYNAPSE Index Building Script
-# Usage: bash build_synapse.sh [cold_start_size] [output_suffix]
-# Example: bash build_synapse.sh 5000 _cs5k
+# SYMGRAPH Index Building Script
+# Usage: bash build_symgraph.sh [cold_start_size] [output_suffix]
+# Example: bash build_symgraph.sh 5000 _cs5k
 
 set -euo pipefail
 
@@ -23,14 +23,14 @@ L_PJPQ=500
 NUM_THREADS=32
 
 # Data paths
-KEY_DATA="${SYNAPSE_DATA_ROOT}/clip-webvid-2.5M/base.2.5M.fbin"
-QUERY_DATA="${SYNAPSE_DATA_ROOT}/clip-webvid-2.5M/query.train.slice10.fbin"
-INDEX_OUTPUT="${SYNAPSE_ROOT}/data/synapse${OUTPUT_SUFFIX}.index"
+KEY_DATA="${SYMGRAPH_DATA_ROOT}/clip-webvid-2.5M/base.2.5M.fbin"
+QUERY_DATA="${SYMGRAPH_DATA_ROOT}/clip-webvid-2.5M/query.train.slice10.fbin"
+INDEX_OUTPUT="${SYMGRAPH_ROOT}/data/symgraph${OUTPUT_SUFFIX}.index"
 
-ensure_dir "${SYNAPSE_ROOT}/data"
+ensure_dir "${SYMGRAPH_ROOT}/data"
 
 echo "============================================"
-echo "SYNAPSE Build (cold_start=${COLD_START_SIZE})"
+echo "SYMGRAPH Build (cold_start=${COLD_START_SIZE})"
 echo "============================================"
 echo "Start time: $(date)"
 echo "Distance: ${DIST}"
@@ -41,9 +41,9 @@ echo "Cold start size: ${COLD_START_SIZE}"
 echo "Build M_pjbp: ${BUILD_M_PJBP}"
 echo ""
 
-cd "${SYNAPSE_BUILD_DIR}"
+cd "${SYMGRAPH_BUILD_DIR}"
 
-./tests/test_build_synapse \
+./tests/test_build_symgraph \
   --data_type float \
   --dist "${DIST}" \
   --key_data_path "${KEY_DATA}" \

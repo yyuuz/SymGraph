@@ -5,18 +5,18 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 source "${SCRIPT_DIR}/common.sh"
 
-ROOT="${SYNAPSE_ROOT}"
-BUILD_DIR="${SYNAPSE_BUILD_DIR}"
-INPUT_ROOT="${SYNAPSE_DATA_ROOT}"
+ROOT="${SYMGRAPH_ROOT}"
+BUILD_DIR="${SYMGRAPH_BUILD_DIR}"
+INPUT_ROOT="${SYMGRAPH_DATA_ROOT}"
 STREAM_INPUT_ROOT="${INPUT_ROOT}/streamtest/t2i"
-RUNS_ROOT="${ROOT}/data/streamtest/t2i/synapse/runs"
+RUNS_ROOT="${ROOT}/data/streamtest/t2i/symgraph/runs"
 GT_DIR="${STREAM_INPUT_ROOT}/gt"
 
 RUN_ID=${1:-$(date +%Y%m%d_%H%M%S)}
 INSERT_THREADS=${2:-64}
 SEARCH_THREADS=${3:-1}
 OUTPUT_ROOT="${RUNS_ROOT}/${RUN_ID}"
-LATEST_LINK="${ROOT}/data/streamtest/t2i/synapse/latest"
+LATEST_LINK="${ROOT}/data/streamtest/t2i/symgraph/latest"
 
 # Optional resume knobs via environment variables.
 RESUME_INDEX_PATH="${RESUME_INDEX_PATH:-}"
@@ -40,8 +40,8 @@ K=10
 CHECKPOINTS=(5000000 5500000 6000000 6500000 7500000 8500000 10000000)
 L_VALUES=(50 60 70 80 90 100 120 150 200 260 320 400 500)
 
-CSV_PATH="${OUTPUT_ROOT}/synapse_t2i_streaming_insert.csv"
-LOG_PATH="${OUTPUT_ROOT}/synapse_t2i_streaming_insert.log"
+CSV_PATH="${OUTPUT_ROOT}/symgraph_t2i_streaming_insert.csv"
+LOG_PATH="${OUTPUT_ROOT}/symgraph_t2i_streaming_insert.log"
 
 for value_name in INSERT_THREADS SEARCH_THREADS; do
   value="${!value_name}"
@@ -62,8 +62,8 @@ mkdir -p "${OUTPUT_ROOT}"
 mkdir -p "${OUTPUT_ROOT}/checkpoints"
 ln -sfn "${OUTPUT_ROOT}" "${LATEST_LINK}"
 
-if [[ ! -x "${BUILD_DIR}/tests/test_streaming_insert_synapse" ]]; then
-  echo "test_streaming_insert_synapse 不存在，请先在 ${BUILD_DIR} 完成编译。" >&2
+if [[ ! -x "${BUILD_DIR}/tests/test_streaming_insert_symgraph" ]]; then
+  echo "test_streaming_insert_symgraph 不存在，请先在 ${BUILD_DIR} 完成编译。" >&2
   exit 1
 fi
 
@@ -89,7 +89,7 @@ fi
 
 {
   echo "============================================"
-  echo "SYNAPSE T2I Streaming Insert"
+  echo "SYMGRAPH T2I Streaming Insert"
   echo "============================================"
   echo "Start time: $(date)"
   echo "Run ID: ${RUN_ID}"
@@ -119,7 +119,7 @@ fi
   cd "${BUILD_DIR}"
 
   CMD=(
-    ./tests/test_streaming_insert_synapse
+    ./tests/test_streaming_insert_symgraph
     --data_type "${DATA_TYPE}"
     --dist "${DIST}"
     --key_init_path "${K0_PATH}"

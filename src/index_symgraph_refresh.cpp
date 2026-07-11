@@ -1,8 +1,8 @@
-#include "index_synapse_common.h"
+#include "index_symgraph_common.h"
 
 namespace efanna2e {
 
-void IndexSynapse::RefreshAllBridges(const Parameters& parameters) {
+void IndexSymGraph::RefreshAllBridges(const Parameters& parameters) {
     uint32_t M_bridge = parameters.Get<uint32_t>("M_bridge");
     uint32_t n_keys = num_keys_.load();
     uint32_t n_queries = num_queries_.load();
@@ -55,7 +55,7 @@ void IndexSynapse::RefreshAllBridges(const Parameters& parameters) {
     std::cout << "  Bridge refresh completed in " << duration << " seconds" << std::endl;
 }
 
-void IndexSynapse::RefreshKeyGraph(const Parameters& parameters) {
+void IndexSymGraph::RefreshKeyGraph(const Parameters& parameters) {
     InvalidateSearchGraphFastPath();
     uint32_t n_keys = num_keys_.load();
     uint32_t n_queries = num_queries_.load();
@@ -200,7 +200,7 @@ void IndexSynapse::RefreshKeyGraph(const Parameters& parameters) {
     BuildSearchGraphFastPath();
 }
 
-void IndexSynapse::RefreshQueryGraph(const Parameters& parameters) {
+void IndexSymGraph::RefreshQueryGraph(const Parameters& parameters) {
     uint32_t n_keys = num_keys_.load();
     uint32_t n_queries = num_queries_.load();
     uint32_t M_bridge = parameters.Get<uint32_t>("M_bridge");
@@ -344,7 +344,7 @@ void IndexSynapse::RefreshQueryGraph(const Parameters& parameters) {
     }
 }
 
-void IndexSynapse::RefreshIndex(const Parameters& parameters) {
+void IndexSymGraph::RefreshIndex(const Parameters& parameters) {
     std::cout << "\n========================================" << std::endl;
     std::cout << "Starting Index Refresh" << std::endl;
     std::cout << "========================================" << std::endl;

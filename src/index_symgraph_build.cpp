@@ -1,9 +1,9 @@
-#include "index_synapse_common.h"
+#include "index_symgraph_common.h"
 
 namespace efanna2e {
-void IndexSynapse::BuildSynapse(size_t n_query, const float* query_data, size_t n_key,
+void IndexSymGraph::BuildSymGraph(size_t n_query, const float* query_data, size_t n_key,
                                  const float* key_data, const Parameters& parameters) {
-    std::cout << "Start building SYNAPSE index" << std::endl;
+    std::cout << "Start building SYMGRAPH index" << std::endl;
     auto build_start = std::chrono::high_resolution_clock::now();
     InvalidateSearchGraphFastPath();
 
@@ -51,13 +51,13 @@ void IndexSynapse::BuildSynapse(size_t n_query, const float* query_data, size_t 
     k2q_bridge_locks_ = std::vector<std::mutex>(n_key);
 
     for (size_t i = 0; i < n_key; ++i) {
-        key_modal_graph_[i].reserve(M_pjbp * SYNAPSE_SLACK);
-        key_connect_graph_[i].reserve(M_pjbp * SYNAPSE_SLACK * 2);
+        key_modal_graph_[i].reserve(M_pjbp * SYMGRAPH_SLACK);
+        key_connect_graph_[i].reserve(M_pjbp * SYMGRAPH_SLACK * 2);
         k2q_bridge_[i].reserve(M_bridge);
     }
     for (size_t i = 0; i < n_query; ++i) {
-        query_modal_graph_[i].reserve(M_pjbp * SYNAPSE_SLACK);
-        query_connect_graph_[i].reserve(M_pjbp * SYNAPSE_SLACK * 2);
+        query_modal_graph_[i].reserve(M_pjbp * SYMGRAPH_SLACK);
+        query_connect_graph_[i].reserve(M_pjbp * SYMGRAPH_SLACK * 2);
         q2k_bridge_[i].reserve(M_bridge);
     }
 
@@ -216,7 +216,7 @@ void IndexSynapse::BuildSynapse(size_t n_query, const float* query_data, size_t 
               << std::endl;
 }
 
-void IndexSynapse::ColdStartBuild(size_t cold_start_size, const Parameters& parameters) {
+void IndexSymGraph::ColdStartBuild(size_t cold_start_size, const Parameters& parameters) {
     uint32_t M_bridge = parameters.Get<uint32_t>("M_bridge");
 
     // Brute-force build initial bridges

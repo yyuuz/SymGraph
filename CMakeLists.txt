@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.17)
 
-project(synapse)
+project(symgraph)
 add_subdirectory(thirdparty/DiskANN)
 include_directories(${PROJECT_SOURCE_DIR}/include)
 include_directories(${PROJECT_SOURCE_DIR}/thirdparty/robin-map/include)

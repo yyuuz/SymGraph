@@ -17,7 +17,7 @@
 #include "efanna2e/distance.h"
 #include "efanna2e/parameters.h"
 #include "efanna2e/util.h"
-#include "index_synapse.h"
+#include "index_symgraph.h"
 
 namespace fs = std::filesystem;
 namespace po = boost::program_options;
@@ -47,7 +47,7 @@ float ComputeRecall(uint32_t q_num, uint32_t k, uint32_t gt_dim, const uint32_t*
     return static_cast<float>(total_count) / static_cast<float>(k * q_num);
 }
 
-int EvaluateSearch(efanna2e::IndexSynapse& index, const float* query_eval_data, uint32_t q_pts, uint32_t q_dim,
+int EvaluateSearch(efanna2e::IndexSymGraph& index, const float* query_eval_data, uint32_t q_pts, uint32_t q_dim,
                    const std::string& gt_path, const std::vector<uint32_t>& L_vec, uint32_t k,
                    uint32_t search_threads, const std::string& csv_path) {
     if (gt_path.empty()) {
@@ -182,7 +182,7 @@ int main(int argc, char** argv) {
         desc.add_options()("dist", po::value<std::string>(&dist)->required(),
                            "distance function <l2/ip/cosine>");
         desc.add_options()("index_path", po::value<std::string>(&index_path)->required(),
-                           "Existing SYNAPSE full index path");
+                           "Existing SYMGRAPH full index path");
         desc.add_options()("key_data_path", po::value<std::string>(&key_data_path)->required(),
                            "Full key data file in bin format");
         desc.add_options()("query_train_path", po::value<std::string>(&query_train_path)->required(),
@@ -289,7 +289,7 @@ int main(int argc, char** argv) {
         }
     }
 
-    efanna2e::IndexSynapse index(key_dim, key_num + qtrain_num, dist_metric);
+    efanna2e::IndexSymGraph index(key_dim, key_num + qtrain_num, dist_metric);
     std::cout << "Loading existing index: " << index_path << std::endl;
     index.LoadIndex(index_path.c_str());
 
@@ -379,8 +379,8 @@ int main(int argc, char** argv) {
 
         if (!ckpt_dir_override.empty()) {
             fs::create_directories(ckpt_dir_override);
-            local_output_index = (fs::path(ckpt_dir_override) / "synapse.index").string();
-            local_output_proj = (fs::path(ckpt_dir_override) / "synapse_proj.index").string();
+            local_output_index = (fs::path(ckpt_dir_override) / "symgraph.index").string();
+            local_output_proj = (fs::path(ckpt_dir_override) / "symgraph_proj.index").string();
             local_eval_csv = csv_override;
         }
 

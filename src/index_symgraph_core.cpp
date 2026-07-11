@@ -1,8 +1,8 @@
-#include "index_synapse_common.h"
+#include "index_symgraph_common.h"
 
 namespace efanna2e {
 
-IndexSynapse::IndexSynapse(const size_t dimension, const size_t max_elements, Metric m)
+IndexSymGraph::IndexSymGraph(const size_t dimension, const size_t max_elements, Metric m)
     : Index(dimension, max_elements, m), max_elements_(max_elements) {
     u32_dimension_ = static_cast<uint32_t>(dimension);
     // Only COSINE needs normalization.
@@ -12,14 +12,14 @@ IndexSynapse::IndexSynapse(const size_t dimension, const size_t max_elements, Me
     }
 }
 
-IndexSynapse::~IndexSynapse() {
+IndexSymGraph::~IndexSymGraph() {
     if (visited_list_pool_ != nullptr) {
         delete visited_list_pool_;
     }
 }
 
-void IndexSynapse::Build(size_t n, const float* data, const Parameters& parameters) {
-    // Not used for SYNAPSE - use BuildSynapse instead
+void IndexSymGraph::Build(size_t n, const float* data, const Parameters& parameters) {
+    // Not used for SYMGRAPH - use BuildSymGraph instead
 }
 
 }  // namespace efanna2e

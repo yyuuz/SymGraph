@@ -17,7 +17,7 @@
 #include "efanna2e/distance.h"
 #include "efanna2e/parameters.h"
 #include "efanna2e/util.h"
-#include "index_synapse.h"
+#include "index_symgraph.h"
 
 namespace fs = std::filesystem;
 namespace po = boost::program_options;
@@ -65,15 +65,15 @@ std::string BuildCheckpointName(uint32_t base_size, uint32_t query_size) {
     std::_Exit(0);
 }
 
-void SaveCheckpoint(efanna2e::IndexSynapse& index, const fs::path& checkpoint_dir) {
+void SaveCheckpoint(efanna2e::IndexSymGraph& index, const fs::path& checkpoint_dir) {
     fs::create_directories(checkpoint_dir);
-    fs::path index_path = checkpoint_dir / "synapse.index";
-    fs::path proj_path = checkpoint_dir / "synapse_proj.index";
+    fs::path index_path = checkpoint_dir / "symgraph.index";
+    fs::path proj_path = checkpoint_dir / "symgraph_proj.index";
     index.SaveIndex(index_path.c_str());
     index.SaveProjectionGraph(proj_path.c_str());
 }
 
-int EvaluateAtCheckpoint(efanna2e::IndexSynapse& index, const float* query_data, uint32_t q_pts, uint32_t q_dim,
+int EvaluateAtCheckpoint(efanna2e::IndexSymGraph& index, const float* query_data, uint32_t q_pts, uint32_t q_dim,
                          const std::string& gt_path, const std::vector<uint32_t>& L_vec, uint32_t k,
                          uint32_t search_threads, uint32_t base_size, uint32_t query_train_size,
                          float key_insert_pct, float query_insert_pct, double build_seconds,
@@ -245,7 +245,7 @@ int main(int argc, char** argv) {
                            "Cold start size");
         desc.add_options()("k", po::value<uint32_t>(&k)->default_value(10), "Top-k for evaluation");
         desc.add_options()("build_threads", po::value<uint32_t>(&build_threads)->default_value(omp_get_num_procs()),
-                           "Threads used for initial BuildSynapse");
+                           "Threads used for initial BuildSymGraph");
         desc.add_options()("search_threads", po::value<uint32_t>(&search_threads)->default_value(omp_get_num_procs()),
                            "Threads used for checkpoint evaluation");
         desc.add_options()("progress_interval", po::value<uint32_t>(&progress_interval)->default_value(25000),
@@ -398,9 +398,9 @@ int main(int argc, char** argv) {
     insert_params.Set<uint32_t>("cold_start_size", cold_start_size);
     insert_params.Set<uint32_t>("num_threads", 1);
 
-    efanna2e::IndexSynapse index(aligned_dim, total_keys + qtrain_num, dist_metric);
+    efanna2e::IndexSymGraph index(aligned_dim, total_keys + qtrain_num, dist_metric);
 
-    std::cout << "=== Build initial SYNAPSE for dual-stream experiment ===" << std::endl;
+    std::cout << "=== Build initial SYMGRAPH for dual-stream experiment ===" << std::endl;
     std::cout << "initial_keys=" << k0_num
               << " initial_queries=" << initial_query_size
               << " total_keys=" << total_keys
@@ -414,7 +414,7 @@ int main(int argc, char** argv) {
 
     omp_set_num_threads(build_threads);
     auto build_start = std::chrono::steady_clock::now();
-    index.BuildSynapse(initial_query_size, query_train_data, k0_num, full_key_data, build_params);
+    index.BuildSymGraph(initial_query_size, query_train_data, k0_num, full_key_data, build_params);
     auto build_end = std::chrono::steady_clock::now();
     double build_seconds = std::chrono::duration_cast<std::chrono::duration<double>>(build_end - build_start).count();
     std::cout << "Initial build seconds: " << build_seconds << std::endl;

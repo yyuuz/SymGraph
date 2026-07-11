@@ -17,7 +17,7 @@
 #include "efanna2e/distance.h"
 #include "efanna2e/parameters.h"
 #include "efanna2e/util.h"
-#include "index_synapse.h"
+#include "index_symgraph.h"
 
 namespace fs = std::filesystem;
 namespace po = boost::program_options;
@@ -61,15 +61,15 @@ std::string BuildGtPath(const std::string& gt_dir, uint32_t base_size) {
     std::_Exit(0);
 }
 
-void SaveCheckpoint(efanna2e::IndexSynapse& index, const fs::path& checkpoint_dir) {
+void SaveCheckpoint(efanna2e::IndexSymGraph& index, const fs::path& checkpoint_dir) {
     fs::create_directories(checkpoint_dir);
-    fs::path index_path = checkpoint_dir / "synapse.index";
-    fs::path proj_path = checkpoint_dir / "synapse_proj.index";
+    fs::path index_path = checkpoint_dir / "symgraph.index";
+    fs::path proj_path = checkpoint_dir / "symgraph_proj.index";
     index.SaveIndex(index_path.c_str());
     index.SaveProjectionGraph(proj_path.c_str());
 }
 
-int EvaluateAtCheckpoint(efanna2e::IndexSynapse& index, const float* query_data, uint32_t q_pts, uint32_t q_dim,
+int EvaluateAtCheckpoint(efanna2e::IndexSymGraph& index, const float* query_data, uint32_t q_pts, uint32_t q_dim,
                          const std::string& gt_path, const std::vector<uint32_t>& L_vec, uint32_t k,
                          uint32_t search_threads, uint32_t base_size, float insert_pct, uint32_t batch_size,
                          uint32_t insert_L_pq, uint32_t M_pjbp, double insert_seconds,
@@ -353,7 +353,7 @@ int main(int argc, char** argv) {
     params.Set<uint32_t>("num_threads", num_threads);
     omp_set_num_threads(num_threads);
 
-    efanna2e::IndexSynapse index(aligned_dim, total_keys + qtrain_num, dist_metric);
+    efanna2e::IndexSymGraph index(aligned_dim, total_keys + qtrain_num, dist_metric);
     uint32_t current_base_size = k0_num;
     double cumulative_insert_seconds = 0.0;
     double cumulative_setup_seconds = 0.0;
@@ -374,7 +374,7 @@ int main(int argc, char** argv) {
             return -1;
         }
 
-        std::cout << "=== Resume SYNAPSE from checkpoint ===" << std::endl;
+        std::cout << "=== Resume SYMGRAPH from checkpoint ===" << std::endl;
         std::cout << "resume_index_path=" << resume_index_path
                   << " resume_base_size=" << resume_base_size
                   << " resume_insert_seconds=" << resume_insert_seconds
@@ -395,12 +395,12 @@ int main(int argc, char** argv) {
         cumulative_insert_seconds = resume_insert_seconds;
         cumulative_setup_seconds = resume_setup_seconds;
     } else {
-        std::cout << "=== Build initial SYNAPSE on K0 ===" << std::endl;
+        std::cout << "=== Build initial SYMGRAPH on K0 ===" << std::endl;
         std::cout << "K0=" << k0_num << " Kstream=" << kstream_num << " total_keys=" << total_keys
                   << " qtrain=" << qtrain_num << " qeval=" << qeval_num << " dim=" << aligned_dim << std::endl;
 
         auto build_start = std::chrono::steady_clock::now();
-        index.BuildSynapse(qtrain_num, query_train_data, k0_num, full_key_data, params);
+        index.BuildSymGraph(qtrain_num, query_train_data, k0_num, full_key_data, params);
         auto build_end = std::chrono::steady_clock::now();
         double build_seconds =
             std::chrono::duration_cast<std::chrono::duration<double>>(build_end - build_start).count();

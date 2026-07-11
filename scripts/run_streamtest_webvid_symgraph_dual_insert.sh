@@ -5,19 +5,19 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 source "${SCRIPT_DIR}/common.sh"
 
-ROOT="${SYNAPSE_ROOT}"
-BUILD_DIR="${SYNAPSE_BUILD_DIR}"
-INPUT_ROOT="${SYNAPSE_DATA_ROOT}"
+ROOT="${SYMGRAPH_ROOT}"
+BUILD_DIR="${SYMGRAPH_BUILD_DIR}"
+INPUT_ROOT="${SYMGRAPH_DATA_ROOT}"
 STREAM_INPUT_ROOT="${INPUT_ROOT}/streamtest/webvid"
-RUNS_ROOT="${ROOT}/data/streamtest/webvid/synapse/dual_runs"
-LATEST_LINK="${ROOT}/data/streamtest/webvid/synapse/dual_latest"
+RUNS_ROOT="${ROOT}/data/streamtest/webvid/symgraph/dual_runs"
+LATEST_LINK="${ROOT}/data/streamtest/webvid/symgraph/dual_latest"
 
 RUN_ID=${1:-$(date +%Y%m%d_%H%M%S)}
 BUILD_THREADS=${2:-64}
 SEARCH_THREADS=${3:-64}
 OUTPUT_ROOT="${RUNS_ROOT}/${RUN_ID}"
-CSV_PATH="${OUTPUT_ROOT}/synapse_webvid_dual_stream.csv"
-LOG_PATH="${OUTPUT_ROOT}/synapse_webvid_dual_stream.log"
+CSV_PATH="${OUTPUT_ROOT}/symgraph_webvid_dual_stream.csv"
+LOG_PATH="${OUTPUT_ROOT}/symgraph_webvid_dual_stream.log"
 
 K0_PATH="${STREAM_INPUT_ROOT}/K0.fbin"
 KSTREAM_PATH="${STREAM_INPUT_ROOT}/Kstream.fbin"
@@ -49,8 +49,8 @@ mkdir -p "${OUTPUT_ROOT}"
 mkdir -p "${OUTPUT_ROOT}/checkpoints"
 ln -sfn "${OUTPUT_ROOT}" "${LATEST_LINK}"
 
-if [[ ! -x "${BUILD_DIR}/tests/test_streaming_dual_insert_synapse" ]]; then
-  echo "Missing binary: ${BUILD_DIR}/tests/test_streaming_dual_insert_synapse" >&2
+if [[ ! -x "${BUILD_DIR}/tests/test_streaming_dual_insert_symgraph" ]]; then
+  echo "Missing binary: ${BUILD_DIR}/tests/test_streaming_dual_insert_symgraph" >&2
   exit 1
 fi
 
@@ -63,7 +63,7 @@ done
 
 {
   echo "============================================"
-  echo "SYNAPSE WebVid Dual-Stream Insert"
+  echo "SYMGRAPH WebVid Dual-Stream Insert"
   echo "============================================"
   echo "Start time: $(date)"
   echo "Run ID: ${RUN_ID}"
@@ -84,7 +84,7 @@ done
 
   cd "${BUILD_DIR}"
 
-  ./tests/test_streaming_dual_insert_synapse \
+  ./tests/test_streaming_dual_insert_symgraph \
     --data_type "${DATA_TYPE}" \
     --dist "${DIST}" \
     --key_init_path "${K0_PATH}" \

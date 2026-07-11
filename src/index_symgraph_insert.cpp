@@ -1,7 +1,7 @@
-#include "index_synapse_common.h"
+#include "index_symgraph_common.h"
 
 namespace efanna2e {
-void IndexSynapse::AddKeyWithId(const float* key_vec, uint32_t k_new, const Parameters& parameters) {
+void IndexSymGraph::AddKeyWithId(const float* key_vec, uint32_t k_new, const Parameters& parameters) {
     uint32_t M_bridge = parameters.Get<uint32_t>("M_bridge");
     uint32_t L_pjpq = parameters.Get<uint32_t>("L_pjpq");
     uint32_t M_cross = 1;  // Use the strongest query anchor for phase-1 candidates.
@@ -160,7 +160,7 @@ void IndexSynapse::AddKeyWithId(const float* key_vec, uint32_t k_new, const Para
     }
 }
 
-uint32_t IndexSynapse::AddQuery(const float* query_vec, const Parameters& parameters) {
+uint32_t IndexSymGraph::AddQuery(const float* query_vec, const Parameters& parameters) {
     InvalidateSearchGraphFastPath();
     uint32_t q_new = num_queries_.fetch_add(1);
     if (q_new >= query_modal_graph_.size()) {
@@ -176,7 +176,7 @@ uint32_t IndexSynapse::AddQuery(const float* query_vec, const Parameters& parame
     return q_new;
 }
 
-void IndexSynapse::AddQueryWithId(const float* query_vec, uint32_t q_new, const Parameters& parameters) {
+void IndexSymGraph::AddQueryWithId(const float* query_vec, uint32_t q_new, const Parameters& parameters) {
     uint32_t M_bridge = parameters.Get<uint32_t>("M_bridge");
     uint32_t L_pjpq = parameters.Get<uint32_t>("L_pjpq");
     uint32_t M_cross = 1;  // Use the strongest key anchor for phase-1 candidates.
@@ -326,13 +326,13 @@ void IndexSynapse::AddQueryWithId(const float* query_vec, uint32_t q_new, const 
     }
 }
 
-void IndexSynapse::AddQueryWithLocalKeyRepairWithId(const float* query_vec, uint32_t q_new,
+void IndexSymGraph::AddQueryWithLocalKeyRepairWithId(const float* query_vec, uint32_t q_new,
                                                     const Parameters& parameters) {
     AddQueryWithId(query_vec, q_new, parameters);
     RepairKeyModalNeighborhoodFromQuery(q_new, parameters);
 }
 
-void IndexSynapse::BatchAddQueriesWithIds(uint32_t query_begin_id, uint32_t query_end_id,
+void IndexSymGraph::BatchAddQueriesWithIds(uint32_t query_begin_id, uint32_t query_end_id,
                                           const Parameters& parameters) {
     if (query_end_id <= query_begin_id) {
         return;
@@ -370,7 +370,7 @@ void IndexSynapse::BatchAddQueriesWithIds(uint32_t query_begin_id, uint32_t quer
     }
 }
 
-void IndexSynapse::RemoveKeyModalReverseLinks(uint32_t key_id) {
+void IndexSymGraph::RemoveKeyModalReverseLinks(uint32_t key_id) {
     if (key_id >= key_modal_graph_.size()) {
         return;
     }
@@ -391,7 +391,7 @@ void IndexSynapse::RemoveKeyModalReverseLinks(uint32_t key_id) {
     }
 }
 
-void IndexSynapse::RepairKeyModalNeighborhoodFromQuery(uint32_t query_id, const Parameters& parameters) {
+void IndexSymGraph::RepairKeyModalNeighborhoodFromQuery(uint32_t query_id, const Parameters& parameters) {
     uint32_t cur_num_queries = num_queries_.load();
     uint32_t cur_num_keys = num_keys_.load();
     if (query_id >= cur_num_queries || query_id >= q2k_bridge_.size() || cur_num_keys == 0) {

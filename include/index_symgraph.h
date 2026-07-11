@@ -1,9 +1,9 @@
 //
-// Copyright (c) 2024. SYNAPSE: Symmetric Dynamic Graph for Cross-Modal ANN Search
+// Copyright (c) 2024. SYMGRAPH: Symmetric Dynamic Graph for Cross-Modal ANN Search
 //
 
-#ifndef INDEX_SYNAPSE_H
-#define INDEX_SYNAPSE_H
+#ifndef INDEX_SYMGRAPH_H
+#define INDEX_SYMGRAPH_H
 
 #include <atomic>
 #include <boost/dynamic_bitset.hpp>
@@ -20,18 +20,18 @@
 
 namespace efanna2e {
 
-// SYNAPSE: Symmetric Dynamic Graph for Cross-Modal Approximate Nearest Neighbor Search
+// SYMGRAPH: Symmetric Dynamic Graph for Cross-Modal Approximate Nearest Neighbor Search
 // Core properties:
 // 1. Dynamic bidirectional bridges (q2k_bridge_, k2q_bridge_)
 // 2. Dual graph architecture on key/query modalities
 // 3. Streaming insertion and update-oriented maintenance
 
-class IndexSynapse : public Index {
+class IndexSymGraph : public Index {
     typedef std::vector<std::vector<uint32_t>> CompactGraph;
 
    public:
-    explicit IndexSynapse(const size_t dimension, const size_t max_elements, Metric m);
-    virtual ~IndexSynapse();
+    explicit IndexSymGraph(const size_t dimension, const size_t max_elements, Metric m);
+    virtual ~IndexSymGraph();
 
     // Base interface
     virtual void Save(const char* filename) override;
@@ -41,7 +41,7 @@ class IndexSynapse : public Index {
     virtual void Build(size_t n, const float* data, const Parameters& parameters) override;
 
     // Build and search interface
-    void BuildSynapse(size_t n_query, const float* query_data, size_t n_key, const float* key_data,
+    void BuildSymGraph(size_t n_query, const float* query_data, size_t n_key, const float* key_data,
                       const Parameters& parameters);
 
     std::pair<uint32_t, uint32_t> SearchKey(const float* query, size_t k, size_t& qid,
@@ -222,4 +222,4 @@ class IndexSynapse : public Index {
 
 }  // namespace efanna2e
 
-#endif  // INDEX_SYNAPSE_H
+#endif  // INDEX_SYMGRAPH_H

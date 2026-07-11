@@ -85,10 +85,10 @@ If you only want the main retained drivers:
 
 ```bash
 cmake --build build --target \
-  test_build_synapse \
-  test_search_synapse \
-  test_streaming_insert_synapse \
-  test_streaming_dual_insert_synapse -j4
+  test_build_symgraph \
+  test_search_symgraph \
+  test_streaming_insert_symgraph \
+  test_streaming_dual_insert_symgraph -j4
 ```
 
 ## 3. Build and search a static index
@@ -98,44 +98,44 @@ cmake --build build --target \
 Use the provided helper:
 
 ```bash
-bash scripts/build_synapse.sh
+bash scripts/build_symgraph.sh
 ```
 
 Optional arguments:
 
 ```bash
-bash scripts/build_synapse.sh [cold_start_size] [output_suffix]
+bash scripts/build_symgraph.sh [cold_start_size] [output_suffix]
 ```
 
 By default, the script writes the index to:
 
 ```bash
-./data/synapse.index
+./data/symgraph.index
 ```
 
-For custom experiments, you can also invoke `build/tests/test_build_synapse` directly.
+For custom experiments, you can also invoke `build/tests/test_build_symgraph` directly.
 
 ### 3.2 Search the built index
 
 Run:
 
 ```bash
-bash scripts/search_synapse.sh
+bash scripts/search_symgraph.sh
 ```
 
 Optional arguments:
 
 ```bash
-bash scripts/search_synapse.sh [index_suffix] [result_suffix]
+bash scripts/search_symgraph.sh [index_suffix] [result_suffix]
 ```
 
 By default, the script evaluates on the retained WebVid query set and writes CSV results to:
 
 ```bash
-./result/synapse_T1.csv
+./result/symgraph_T1.csv
 ```
 
-For custom search parameters such as `L_pq`, prefetch knobs, or projection-only loading, invoke `build/tests/test_search_synapse` directly.
+For custom search parameters such as `L_pq`, prefetch knobs, or projection-only loading, invoke `build/tests/test_search_symgraph` directly.
 
 ## 4. Run streaming evaluation
 
@@ -144,35 +144,35 @@ For custom search parameters such as `L_pq`, prefetch knobs, or projection-only 
 Run:
 
 ```bash
-bash scripts/run_streamtest_webvid_synapse_insert.sh [run_id] [insert_threads] [search_threads]
+bash scripts/run_streamtest_webvid_symgraph_insert.sh [run_id] [insert_threads] [search_threads]
 ```
 
 This script writes logs, checkpoints, and CSV summaries under:
 
 ```bash
-./data/streamtest/webvid/synapse/runs/<run_id>/
+./data/streamtest/webvid/symgraph/runs/<run_id>/
 ```
 
 Note: the retained WebVid single-stream script is configured for a resume-from-checkpoint workflow. It expects:
 
 ```bash
-./data/streamtest/webvid/synapse/run/checkpoints/base_1250000/synapse.index
+./data/streamtest/webvid/symgraph/run/checkpoints/base_1250000/symgraph.index
 ```
 
-to exist. If you want to start from scratch, edit the script or invoke `build/tests/test_streaming_insert_synapse` directly with your preferred arguments.
+to exist. If you want to start from scratch, edit the script or invoke `build/tests/test_streaming_insert_symgraph` directly with your preferred arguments.
 
 ### 4.2 WebVid dual-stream insertion
 
 Run:
 
 ```bash
-bash scripts/run_streamtest_webvid_synapse_dual_insert.sh [run_id] [build_threads] [search_threads]
+bash scripts/run_streamtest_webvid_symgraph_dual_insert.sh [run_id] [build_threads] [search_threads]
 ```
 
 This driver interleaves key insertions and query insertions, and writes outputs to:
 
 ```bash
-./data/streamtest/webvid/synapse/dual_runs/<run_id>/
+./data/streamtest/webvid/symgraph/dual_runs/<run_id>/
 ```
 
 ### 4.3 T2I key-stream insertion
@@ -180,19 +180,19 @@ This driver interleaves key insertions and query insertions, and writes outputs 
 Run:
 
 ```bash
-bash scripts/run_streamtest_t2i_synapse_insert.sh [run_id] [insert_threads] [search_threads]
+bash scripts/run_streamtest_t2i_symgraph_insert.sh [run_id] [insert_threads] [search_threads]
 ```
 
 This driver writes outputs to:
 
 ```bash
-./data/streamtest/t2i/synapse/runs/<run_id>/
+./data/streamtest/t2i/symgraph/runs/<run_id>/
 ```
 
 Unlike the retained WebVid script, resume is optional here and is controlled through environment variables:
 
 ```bash
-RESUME_INDEX_PATH=/path/to/synapse.index
+RESUME_INDEX_PATH=/path/to/symgraph.index
 RESUME_BASE_SIZE=5000000
 RESUME_INSERT_SECONDS=0
 RESUME_SETUP_SECONDS=0
@@ -202,10 +202,10 @@ RESUME_SETUP_SECONDS=0
 
 The repository keeps the following main test drivers:
 
-- `test_build_synapse`: build and save a static SymGraph index
-- `test_search_synapse`: load an index and evaluate search quality and throughput
-- `test_streaming_insert_synapse`: key-stream insertion with checkpoint evaluation
-- `test_streaming_dual_insert_synapse`: dual-stream key/query insertion with checkpoint evaluation
+- `test_build_symgraph`: build and save a static SymGraph index
+- `test_search_symgraph`: load an index and evaluate search quality and throughput
+- `test_streaming_insert_symgraph`: key-stream insertion with checkpoint evaluation
+- `test_streaming_dual_insert_symgraph`: dual-stream key/query insertion with checkpoint evaluation
 - `test_insert_queries_into_existing_index`: query insertion into an existing index
 
 These binaries are built under:

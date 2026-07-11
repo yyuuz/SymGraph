@@ -15,7 +15,7 @@
 #include "efanna2e/neighbor.h"
 #include "efanna2e/parameters.h"
 #include "efanna2e/util.h"
-#include "index_synapse.h"
+#include "index_symgraph.h"
 
 namespace po = boost::program_options;
 
@@ -44,7 +44,7 @@ int main(int argc, char **argv) {
         desc.add_options()("query_data_path", po::value<std::string>(&query_data_file)->required(),
                            "Query (sampled) data file in bin format");
         desc.add_options()("index_save_path", po::value<std::string>(&index_save_file)->required(),
-                           "Path for saving SYNAPSE index");
+                           "Path for saving SYMGRAPH index");
         desc.add_options()("M_bridge", po::value<uint32_t>(&M_bridge)->default_value(100),
                            "Number of cross-modal neighbors stored in each bridge");
         desc.add_options()("M_q2k_update", po::value<uint32_t>(&M_q2k_update)->default_value(0),
@@ -130,12 +130,12 @@ int main(int argc, char **argv) {
     std::cout << "  cold_start_size: " << cold_start_size << std::endl;
     std::cout << "  num_threads: " << num_threads << std::endl;
 
-    efanna2e::IndexSynapse index(key_dim, key_num + query_num, dist_metric);
+    efanna2e::IndexSymGraph index(key_dim, key_num + query_num, dist_metric);
 
     omp_set_num_threads(num_threads);
 
     auto start = std::chrono::high_resolution_clock::now();
-    index.BuildSynapse(query_num, query_data, key_num, key_data, parameters);
+    index.BuildSymGraph(query_num, query_data, key_num, key_data, parameters);
     auto end = std::chrono::high_resolution_clock::now();
 
     std::chrono::duration<double> diff = end - start;

@@ -16,7 +16,7 @@
 #include "efanna2e/neighbor.h"
 #include "efanna2e/parameters.h"
 #include "efanna2e/util.h"
-#include "index_synapse.h"
+#include "index_symgraph.h"
 
 namespace po = boost::program_options;
 
@@ -69,7 +69,7 @@ int main(int argc, char **argv) {
         desc.add_options()("gt_path", po::value<std::string>(&gt_file)->required(),
                            "Groundtruth file in bin format");
         desc.add_options()("index_path", po::value<std::string>(&index_file)->required(),
-                           "SYNAPSE index file path");
+                           "SYMGRAPH index file path");
         desc.add_options()("L_pq", po::value<std::vector<uint32_t>>(&L_vec)->multitoken()->required(),
                            "Priority queue length for searching");
         desc.add_options()("k", po::value<uint32_t>(&k)->default_value(10)->required(),
@@ -159,7 +159,7 @@ int main(int argc, char **argv) {
         return -1;
     }
 
-    efanna2e::IndexSynapse index(q_dim, key_num, dist_metric);
+    efanna2e::IndexSymGraph index(q_dim, key_num, dist_metric);
 
     // Load index
     std::cout << "Loading index: " << index_file << std::endl;

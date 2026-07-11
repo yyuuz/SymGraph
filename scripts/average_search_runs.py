@@ -101,7 +101,7 @@ def write_summary(path: Path, csv_paths: list[Path], rows_list: list[list[dict[s
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Average repeated SYNAPSE search CSV runs.")
+    parser = argparse.ArgumentParser(description="Average repeated SYMGRAPH search CSV runs.")
     parser.add_argument("--output-csv", required=True, help="Path of averaged output CSV")
     parser.add_argument("--summary-csv", required=True, help="Path of per-run summary CSV")
     parser.add_argument("csv_paths", nargs=3, help="Three raw CSV files from repeated runs")
