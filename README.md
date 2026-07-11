@@ -1,10 +1,10 @@
-# Anonymous Artifact for SYNAPSE
+# SymGraph
 
-This repository contains the anonymous artifact code for a dynamic cross-modal ANN system. The retained workflow is intentionally narrow: build the index, search the index, and run the streaming evaluation drivers used by the artifact. Historical analysis scripts, paper sources, large result folders, and non-essential branch-specific pipelines are not included.
+This repository contains the code for SymGraph, a dynamic cross-modal ANN system. The retained workflow is intentionally narrow: build the index, search the index, and run the streaming evaluation drivers used by the repository. Historical analysis scripts, paper sources, large result folders, and non-essential branch-specific pipelines are not included.
 
 ## 0. Prerequisites
 
-The artifact is expected to be built on Linux with:
+The repository is expected to be built on Linux with:
 
 - `CMake >= 3.17`
 - a C++17 compiler
@@ -93,7 +93,7 @@ cmake --build build --target \
 
 ## 3. Build and search a static index
 
-### 3.1 Build a SYNAPSE index
+### 3.1 Build a SymGraph index
 
 Use the provided helper:
 
@@ -200,9 +200,9 @@ RESUME_SETUP_SECONDS=0
 
 ## 5. Main retained binaries
 
-The artifact keeps the following main test drivers:
+The repository keeps the following main test drivers:
 
-- `test_build_synapse`: build and save a static SYNAPSE index
+- `test_build_synapse`: build and save a static SymGraph index
 - `test_search_synapse`: load an index and evaluate search quality and throughput
 - `test_streaming_insert_synapse`: key-stream insertion with checkpoint evaluation
 - `test_streaming_dual_insert_synapse`: dual-stream key/query insertion with checkpoint evaluation
@@ -229,7 +229,7 @@ These binaries are built under:
 
 The intended roles are:
 
-- `src/`: core SYNAPSE implementation
+- `src/`: core SymGraph implementation
 - `include/`: public headers and shared data structures
 - `tests/`: standalone build/search/streaming drivers
 - `scripts/`: reviewer-facing helper scripts for the retained workflows
@@ -238,7 +238,7 @@ The intended roles are:
 
 ## 7. Scope note
 
-This anonymous artifact intentionally excludes:
+This repository intentionally excludes:
 
 - paper sources
 - Overleaf files
@@ -247,4 +247,4 @@ This anonymous artifact intentionally excludes:
 - plotting and report-generation pipelines
 - git history from the original research workspace
 
-Before publishing or packaging the artifact elsewhere, initialize a fresh repository inside this directory instead of reusing the original project history.
+If you package this repository elsewhere, initialize a fresh repository inside this directory instead of reusing the original project history.
