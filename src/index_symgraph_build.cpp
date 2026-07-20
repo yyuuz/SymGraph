@@ -39,10 +39,10 @@ void IndexSymGraph::BuildSymGraph(size_t n_query, const float* query_data, size_
     }
 
     // Pre-allocate data structures
-    key_modal_graph_.resize(n_key);
-    query_modal_graph_.resize(n_query);
-    key_connect_graph_.resize(n_key);
-    query_connect_graph_.resize(n_query);
+    key_aux_graph_.resize(n_key);
+    query_aux_graph_.resize(n_query);
+    key_nav_graph_.resize(n_key);
+    query_nav_graph_.resize(n_query);
     q2k_bridge_.resize(n_query);
     k2q_bridge_.resize(n_key);
     key_locks_ = std::vector<std::mutex>(n_key);
@@ -51,13 +51,13 @@ void IndexSymGraph::BuildSymGraph(size_t n_query, const float* query_data, size_
     k2q_bridge_locks_ = std::vector<std::mutex>(n_key);
 
     for (size_t i = 0; i < n_key; ++i) {
-        key_modal_graph_[i].reserve(M_pjbp * SYMGRAPH_SLACK);
-        key_connect_graph_[i].reserve(M_pjbp * SYMGRAPH_SLACK * 2);
+        key_aux_graph_[i].reserve(M_pjbp * SYMGRAPH_SLACK);
+        key_nav_graph_[i].reserve(M_pjbp * SYMGRAPH_SLACK * 2);
         k2q_bridge_[i].reserve(M_bridge);
     }
     for (size_t i = 0; i < n_query; ++i) {
-        query_modal_graph_[i].reserve(M_pjbp * SYMGRAPH_SLACK);
-        query_connect_graph_[i].reserve(M_pjbp * SYMGRAPH_SLACK * 2);
+        query_aux_graph_[i].reserve(M_pjbp * SYMGRAPH_SLACK);
+        query_nav_graph_[i].reserve(M_pjbp * SYMGRAPH_SLACK * 2);
         q2k_bridge_[i].reserve(M_bridge);
     }
 
@@ -201,13 +201,13 @@ void IndexSymGraph::BuildSymGraph(size_t n_query, const float* query_data, size_
     uint32_t key_max_degree = 0, query_max_degree = 0;
     for (size_t i = 0; i < n_key; ++i) {
         auto total_deg =
-            static_cast<uint32_t>(key_modal_graph_[i].size() + key_connect_graph_[i].size());
+            static_cast<uint32_t>(key_aux_graph_[i].size() + key_nav_graph_[i].size());
         key_avg_degree += total_deg;
         key_max_degree = std::max(key_max_degree, total_deg);
     }
     for (size_t i = 0; i < n_query; ++i) {
         auto total_deg =
-            static_cast<uint32_t>(query_modal_graph_[i].size() + query_connect_graph_[i].size());
+            static_cast<uint32_t>(query_aux_graph_[i].size() + query_nav_graph_[i].size());
         query_avg_degree += total_deg;
         query_max_degree = std::max(query_max_degree, total_deg);
     }
@@ -256,7 +256,7 @@ void IndexSymGraph::ColdStartBuild(size_t cold_start_size, const Parameters& par
         }
     }
 
-    // Build the initial key modal graph via cross-modal anchor projection.
+    // Build the initial key auxiliary graph via cross-modal anchor projection.
     // For each key k, find its nearest query q, then use q's key neighbors as candidates
     std::cout << "Building initial key graph (cross-modal)..." << std::endl;
 
@@ -267,29 +267,28 @@ void IndexSymGraph::ColdStartBuild(size_t cold_start_size, const Parameters& par
         uint32_t nearest_q = k2q_bridge_[i][0].second;  // Extract query id from pair
 
         // Get cross-modal candidates from q2k_bridge_[nearest_q]
-        std::vector<Neighbor> candidates;
+        std::vector<uint32_t> candidates;
         candidates.reserve(M_bridge);
         for (const auto& [dist, k] : q2k_bridge_[nearest_q]) {  // Extract key id from pair
             if (k != i && k < cold_start_size) {
-                float d = distance_->compare(key_data_ + i * dimension_, key_data_ + k * dimension_, dimension_);
-                candidates.emplace_back(k, d, false);
+                candidates.push_back(k);
             }
         }
 
         std::vector<uint32_t> pruned;
         if (!candidates.empty()) {
-            PruneCandidates(candidates, key_data_ + i * dimension_, i, key_data_, parameters, pruned);
+            PruneAuxiliary(candidates, i, key_data_, query_data_, k2q_bridge_, parameters, pruned);
         }
-        key_modal_graph_[i] = pruned;
+        key_aux_graph_[i] = pruned;
     }
 
-    // Add reverse edges for key_modal_graph_
+    // Add reverse edges for key_aux_graph_
     std::cout << "Adding reverse edges for key graph..." << std::endl;
     for (size_t i = 0; i < cold_start_size; ++i) {
-        KeyGraphAddReverse(i, parameters);
+        KeyAuxAddReverse(i, parameters);
     }
 
-    // Build initial query_modal_graph_ via cross-modal neighbors
+    // Build initial query auxiliary graph via cross-modal anchor projection.
     // For each query q, find its nearest key k, then use k's query neighbors as candidates
     std::cout << "Building initial query graph (cross-modal)..." << std::endl;
 
@@ -300,26 +299,25 @@ void IndexSymGraph::ColdStartBuild(size_t cold_start_size, const Parameters& par
         uint32_t nearest_k = q2k_bridge_[i][0].second;  // Extract key id from pair
 
         // Get cross-modal candidates from k2q_bridge_[nearest_k]
-        std::vector<Neighbor> candidates;
+        std::vector<uint32_t> candidates;
         candidates.reserve(M_bridge);
         for (const auto& [dist, q] : k2q_bridge_[nearest_k]) {  // Extract query id from pair
             if (q != i && q < cold_start_size) {
-                float d = distance_->compare(query_data_ + i * dimension_, query_data_ + q * dimension_, dimension_);
-                candidates.emplace_back(q, d, false);
+                candidates.push_back(q);
             }
         }
 
         std::vector<uint32_t> pruned;
         if (!candidates.empty()) {
-            PruneCandidates(candidates, query_data_ + i * dimension_, i, query_data_, parameters, pruned);
+            PruneAuxiliary(candidates, i, query_data_, key_data_, q2k_bridge_, parameters, pruned);
         }
-        query_modal_graph_[i] = pruned;
+        query_aux_graph_[i] = pruned;
     }
 
     // Add reverse edges for query graph
     std::cout << "Adding reverse edges for query graph..." << std::endl;
     for (size_t i = 0; i < cold_start_size; ++i) {
-        QueryGraphAddReverse(i, parameters);
+        QueryAuxAddReverse(i, parameters);
     }
 
     num_keys_.store(cold_start_size);

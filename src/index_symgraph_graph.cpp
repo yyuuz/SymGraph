@@ -26,13 +26,13 @@ void IndexSymGraph::SearchKeyGraphInternal(NeighborPriorityQueue& search_queue, 
         auto cur_id = cur_check_node.id;
         full_retset.push_back(cur_check_node);
 
-        if (cur_id >= key_modal_graph_.size()) continue;
+        if (cur_id >= key_aux_graph_.size()) continue;
 
         std::vector<uint32_t> nbrs;
         {
             std::lock_guard<std::mutex> guard(key_locks_[cur_id]);
-            nbrs = key_modal_graph_[cur_id];
-            nbrs.insert(nbrs.end(), key_connect_graph_[cur_id].begin(), key_connect_graph_[cur_id].end());
+            nbrs = key_aux_graph_[cur_id];
+            nbrs.insert(nbrs.end(), key_nav_graph_[cur_id].begin(), key_nav_graph_[cur_id].end());
         }
 
         for (auto nbr : nbrs) {
@@ -71,14 +71,14 @@ void IndexSymGraph::SearchQueryGraphInternal(NeighborPriorityQueue& search_queue
         auto cur_id = cur_check_node.id;
         full_retset.push_back(cur_check_node);
 
-        if (cur_id >= query_modal_graph_.size()) continue;
+        if (cur_id >= query_aux_graph_.size()) continue;
 
         std::vector<uint32_t> nbrs;
         {
             std::lock_guard<std::mutex> guard(query_locks_[cur_id]);
-            nbrs = query_modal_graph_[cur_id];
-            nbrs.insert(nbrs.end(), query_connect_graph_[cur_id].begin(),
-                        query_connect_graph_[cur_id].end());
+            nbrs = query_aux_graph_[cur_id];
+            nbrs.insert(nbrs.end(), query_nav_graph_[cur_id].begin(),
+                        query_nav_graph_[cur_id].end());
         }
 
         for (auto nbr : nbrs) {
@@ -92,58 +92,7 @@ void IndexSymGraph::SearchQueryGraphInternal(NeighborPriorityQueue& search_queue
     }
 }
 
-void IndexSymGraph::PruneCandidates(std::vector<Neighbor>& candidates, const float* query, uint32_t tgt,
-                                    const float* data, const Parameters& parameters,
-                                    std::vector<uint32_t>& pruned_list) {
-    uint32_t M_pjbp = parameters.Get<uint32_t>("M_pjbp");
-
-    if (candidates.empty()) return;
-
-    // Remove duplicates and self
-    std::vector<Neighbor> unique_candidates;
-    std::unordered_set<uint32_t> seen;
-    for (auto& c : candidates) {
-        if (c.id != tgt && seen.find(c.id) == seen.end()) {
-            unique_candidates.push_back(c);
-            seen.insert(c.id);
-        }
-    }
-
-    if (unique_candidates.empty()) return;
-
-    std::sort(unique_candidates.begin(), unique_candidates.end());
-
-    std::vector<uint32_t> result;
-    result.reserve(M_pjbp * SYMGRAPH_SLACK);
-    result.push_back(unique_candidates[0].id);
-
-    // RNG-style pruning
-    for (size_t i = 1; i < unique_candidates.size() && result.size() < M_pjbp; ++i) {
-        Neighbor& p = unique_candidates[i];
-        bool occlude = false;
-        for (size_t t = 0; t < result.size(); ++t) {
-            float djk = distance_->compare(data + p.id * dimension_, data + result[t] * dimension_, dimension_);
-            if (djk < p.distance) {
-                occlude = true;
-                break;
-            }
-        }
-        if (!occlude) {
-            result.push_back(p.id);
-        }
-    }
-
-    // If still not enough, add more
-    for (size_t i = 1; i < unique_candidates.size() && result.size() < M_pjbp; ++i) {
-        if (std::find(result.begin(), result.end(), unique_candidates[i].id) == result.end()) {
-            result.push_back(unique_candidates[i].id);
-        }
-    }
-
-    pruned_list = result;
-}
-
-void IndexSymGraph::PruneCandidatesCrossModal(
+void IndexSymGraph::PruneAuxiliary(
     std::vector<uint32_t>& candidates, uint32_t tgt, const float* data, const float* cross_modal_data,
     const std::vector<std::vector<std::pair<float, uint32_t>>>& bridges, const Parameters& parameters,
     std::vector<uint32_t>& pruned_list) {
@@ -222,12 +171,12 @@ void IndexSymGraph::PruneCandidatesCrossModal(
     pruned_list = result;
 }
 
-void IndexSymGraph::PruneConnectReverseCandidates(uint32_t tgt_node, const float* data,
-                                                  const Parameters& parameters,
-                                                  std::vector<uint32_t>& candidates) {
-    // Uses same-modality distance for reverse-link pruning.
+void IndexSymGraph::PruneNavigation(std::vector<uint32_t>& candidates, uint32_t tgt_node,
+                                    const float* data, const Parameters& parameters,
+                                    std::vector<uint32_t>& pruned_list) {
     uint32_t M_pjbp = parameters.Get<uint32_t>("M_pjbp");
 
+    pruned_list.clear();
     if (candidates.empty()) return;
 
     // Build candidates with distance
@@ -245,7 +194,6 @@ void IndexSymGraph::PruneConnectReverseCandidates(uint32_t tgt_node, const float
     }
 
     if (candidates_with_dist.empty()) {
-        candidates.clear();
         return;
     }
 
@@ -283,109 +231,55 @@ void IndexSymGraph::PruneConnectReverseCandidates(uint32_t tgt_node, const float
         }
     }
 
-    candidates = result;
-}
-
-void IndexSymGraph::PruneSearchCandidates(std::vector<Neighbor>& search_pool, const float* query,
-                                          uint32_t qid, const float* data, CompactGraph& modal_graph,
-                                          CompactGraph& connect_graph, std::vector<std::mutex>& locks,
-                                          const Parameters& parameters,
-                                          std::vector<uint32_t>& pruned_list) {
-    uint32_t M_pjbp = parameters.Get<uint32_t>("M_pjbp");
-
-    if (search_pool.empty()) return;
-
-    std::sort(search_pool.begin(), search_pool.end());
-
-    std::vector<uint32_t> result;
-    result.reserve(M_pjbp * SYMGRAPH_SLACK);
-
-    // Get existing neighbors
-    std::unordered_set<uint32_t> src_nbrs;
-    if (qid < modal_graph.size()) {
-        std::lock_guard<std::mutex> guard(locks[qid]);
-        src_nbrs.insert(modal_graph[qid].begin(), modal_graph[qid].end());
-        src_nbrs.insert(connect_graph[qid].begin(), connect_graph[qid].end());
-    }
-
-    // Find first non-existing node
-    size_t start = 0;
-    while (start < search_pool.size() &&
-           (search_pool[start].id == qid || src_nbrs.count(search_pool[start].id))) {
-        ++start;
-    }
-    if (start >= search_pool.size()) return;
-
-    result.push_back(search_pool[start].id);
-
-    for (size_t i = start + 1; i < search_pool.size() && result.size() < M_pjbp; ++i) {
-        Neighbor& p = search_pool[i];
-        if (p.id == qid) continue;
-
-        bool occlude = false;
-        for (size_t t = 0; t < result.size(); ++t) {
-            float djk = distance_->compare(data + p.id * dimension_, data + result[t] * dimension_, dimension_);
-            if (djk < p.distance) {
-                occlude = true;
-                break;
-            }
-        }
-        if (!occlude) {
-            result.push_back(p.id);
-        }
-    }
-
     pruned_list = result;
 }
 
-void IndexSymGraph::KeyGraphAddReverse(uint32_t src_node, const Parameters& parameters) {
+void IndexSymGraph::KeyAuxAddReverse(uint32_t src_node, const Parameters& parameters) {
     uint32_t M_pjbp = parameters.Get<uint32_t>("M_pjbp");
     uint32_t M_bridge = parameters.Get<uint32_t>("M_bridge");
 
     std::vector<uint32_t> nbrs;
     {
         std::lock_guard<std::mutex> guard(key_locks_[src_node]);
-        nbrs = key_modal_graph_[src_node];
+        nbrs = key_aux_graph_[src_node];
     }
 
     // Track which des nodes accepted src_node (for bridge propagation)
     std::vector<uint32_t> accepted_des;
 
     for (auto des : nbrs) {
-        if (des >= key_modal_graph_.size()) continue;
+        if (des >= key_aux_graph_.size()) continue;
 
         bool accepted = false;
         {
             std::lock_guard<std::mutex> guard(key_locks_[des]);
-            auto& modal_nbrs = key_modal_graph_[des];
-            auto& connect_nbrs = key_connect_graph_[des];
+            auto& aux_nbrs = key_aux_graph_[des];
+            auto& nav_nbrs = key_nav_graph_[des];
 
-            if (std::find(modal_nbrs.begin(), modal_nbrs.end(), src_node) == modal_nbrs.end()) {
-                if (modal_nbrs.size() < M_pjbp) {
-                    modal_nbrs.push_back(src_node);
+            if (std::find(aux_nbrs.begin(), aux_nbrs.end(), src_node) == aux_nbrs.end()) {
+                if (aux_nbrs.size() < M_pjbp) {
+                    aux_nbrs.push_back(src_node);
                     accepted = true;
-                    connect_nbrs.erase(std::remove(connect_nbrs.begin(), connect_nbrs.end(), src_node),
-                                       connect_nbrs.end());
+                    nav_nbrs.erase(std::remove(nav_nbrs.begin(), nav_nbrs.end(), src_node),
+                                   nav_nbrs.end());
                 } else {
                     std::vector<uint32_t> candidates;
-                    candidates.reserve(modal_nbrs.size() + 1);
-                    for (auto n : modal_nbrs) {
+                    candidates.reserve(aux_nbrs.size() + 1);
+                    for (auto n : aux_nbrs) {
                         candidates.push_back(n);
                     }
                     candidates.push_back(src_node);
 
                     std::vector<uint32_t> pruned;
-                    // Use same-modality pruning to avoid extra cross-modal bridge lookups.
-                    PruneConnectReverseCandidates(des, key_data_, parameters, candidates);
-                    pruned = candidates;
+                    PruneAuxiliary(candidates, des, key_data_, query_data_, k2q_bridge_, parameters, pruned);
 
                     if (std::find(pruned.begin(), pruned.end(), src_node) != pruned.end()) {
                         accepted = true;
                     }
 
-                    modal_nbrs = pruned;
-                    connect_nbrs.erase(std::remove(connect_nbrs.begin(), connect_nbrs.end(), src_node),
-                                       connect_nbrs.end());
+                    aux_nbrs = pruned;
+                    nav_nbrs.erase(std::remove(nav_nbrs.begin(), nav_nbrs.end(), src_node),
+                                   nav_nbrs.end());
                 }
             }
         }
@@ -402,54 +296,52 @@ void IndexSymGraph::KeyGraphAddReverse(uint32_t src_node, const Parameters& para
     }
 }
 
-void IndexSymGraph::QueryGraphAddReverse(uint32_t src_node, const Parameters& parameters) {
+void IndexSymGraph::QueryAuxAddReverse(uint32_t src_node, const Parameters& parameters) {
     uint32_t M_pjbp = parameters.Get<uint32_t>("M_pjbp");
     uint32_t M_bridge = parameters.Get<uint32_t>("M_bridge");
 
     std::vector<uint32_t> nbrs;
     {
         std::lock_guard<std::mutex> guard(query_locks_[src_node]);
-        nbrs = query_modal_graph_[src_node];
+        nbrs = query_aux_graph_[src_node];
     }
 
     // Track which des nodes accepted src_node (for bridge propagation)
     std::vector<uint32_t> accepted_des;
 
     for (auto des : nbrs) {
-        if (des >= query_modal_graph_.size()) continue;
+        if (des >= query_aux_graph_.size()) continue;
 
         bool accepted = false;
         {
             std::lock_guard<std::mutex> guard(query_locks_[des]);
-            auto& modal_nbrs = query_modal_graph_[des];
-            auto& connect_nbrs = query_connect_graph_[des];
+            auto& aux_nbrs = query_aux_graph_[des];
+            auto& nav_nbrs = query_nav_graph_[des];
 
-            if (std::find(modal_nbrs.begin(), modal_nbrs.end(), src_node) == modal_nbrs.end()) {
-                if (modal_nbrs.size() < M_pjbp) {
-                    modal_nbrs.push_back(src_node);
+            if (std::find(aux_nbrs.begin(), aux_nbrs.end(), src_node) == aux_nbrs.end()) {
+                if (aux_nbrs.size() < M_pjbp) {
+                    aux_nbrs.push_back(src_node);
                     accepted = true;
-                    connect_nbrs.erase(std::remove(connect_nbrs.begin(), connect_nbrs.end(), src_node),
-                                       connect_nbrs.end());
+                    nav_nbrs.erase(std::remove(nav_nbrs.begin(), nav_nbrs.end(), src_node),
+                                   nav_nbrs.end());
                 } else {
                     std::vector<uint32_t> candidates;
-                    candidates.reserve(modal_nbrs.size() + 1);
-                    for (auto n : modal_nbrs) {
+                    candidates.reserve(aux_nbrs.size() + 1);
+                    for (auto n : aux_nbrs) {
                         candidates.push_back(n);
                     }
                     candidates.push_back(src_node);
 
                     std::vector<uint32_t> pruned;
-                    // Use same-modality pruning to avoid extra cross-modal bridge lookups.
-                    PruneConnectReverseCandidates(des, query_data_, parameters, candidates);
-                    pruned = candidates;
+                    PruneAuxiliary(candidates, des, query_data_, key_data_, q2k_bridge_, parameters, pruned);
 
                     if (std::find(pruned.begin(), pruned.end(), src_node) != pruned.end()) {
                         accepted = true;
                     }
 
-                    modal_nbrs = pruned;
-                    connect_nbrs.erase(std::remove(connect_nbrs.begin(), connect_nbrs.end(), src_node),
-                                       connect_nbrs.end());
+                    aux_nbrs = pruned;
+                    nav_nbrs.erase(std::remove(nav_nbrs.begin(), nav_nbrs.end(), src_node),
+                                   nav_nbrs.end());
                 }
             }
         }
@@ -466,43 +358,43 @@ void IndexSymGraph::QueryGraphAddReverse(uint32_t src_node, const Parameters& pa
     }
 }
 
-void IndexSymGraph::KeySupplyAddReverse(uint32_t src_node, const Parameters& parameters) {
+void IndexSymGraph::KeyNavigationAddReverse(uint32_t src_node, const Parameters& parameters) {
     uint32_t M_pjbp = parameters.Get<uint32_t>("M_pjbp");
 
     std::vector<uint32_t> nbrs;
     {
         std::lock_guard<std::mutex> guard(key_locks_[src_node]);
-        nbrs = key_connect_graph_[src_node];
+        nbrs = key_nav_graph_[src_node];
     }
 
     for (auto des : nbrs) {
-        if (des >= key_connect_graph_.size()) continue;
+        if (des >= key_nav_graph_.size()) continue;
 
         bool need_prune = false;
         std::vector<uint32_t> candidates;
 
         {
             std::lock_guard<std::mutex> guard(key_locks_[des]);
-            auto& connect_nbrs = key_connect_graph_[des];
-            auto& modal_nbrs = key_modal_graph_[des];
+            auto& nav_nbrs = key_nav_graph_[des];
+            auto& aux_nbrs = key_aux_graph_[des];
 
-            // Skip if already in modal neighbors
-            if (std::find(modal_nbrs.begin(), modal_nbrs.end(), src_node) != modal_nbrs.end()) {
+            // Skip if already in auxiliary neighbors.
+            if (std::find(aux_nbrs.begin(), aux_nbrs.end(), src_node) != aux_nbrs.end()) {
                 continue;
             }
 
-            // Skip if already in connect neighbors
-            if (std::find(connect_nbrs.begin(), connect_nbrs.end(), src_node) != connect_nbrs.end()) {
+            // Skip if already in navigation neighbors.
+            if (std::find(nav_nbrs.begin(), nav_nbrs.end(), src_node) != nav_nbrs.end()) {
                 continue;
             }
 
-            if (connect_nbrs.size() < M_pjbp) {
-                connect_nbrs.push_back(src_node);
+            if (nav_nbrs.size() < M_pjbp) {
+                nav_nbrs.push_back(src_node);
             } else {
                 // Need pruning - copy candidates
                 need_prune = true;
-                candidates.reserve(connect_nbrs.size() + 1);
-                for (uint32_t n : connect_nbrs) {
+                candidates.reserve(nav_nbrs.size() + 1);
+                for (uint32_t n : nav_nbrs) {
                     candidates.push_back(n);
                 }
                 candidates.push_back(src_node);
@@ -511,52 +403,53 @@ void IndexSymGraph::KeySupplyAddReverse(uint32_t src_node, const Parameters& par
 
         if (need_prune) {
             // Prune outside lock
-            PruneConnectReverseCandidates(des, key_data_, parameters, candidates);
+            std::vector<uint32_t> pruned;
+            PruneNavigation(candidates, des, key_data_, parameters, pruned);
 
             // Write back with lock
             std::lock_guard<std::mutex> guard(key_locks_[des]);
-            key_connect_graph_[des] = candidates;
+            key_nav_graph_[des] = pruned;
         }
     }
 }
 
-void IndexSymGraph::QuerySupplyAddReverse(uint32_t src_node, const Parameters& parameters) {
+void IndexSymGraph::QueryNavigationAddReverse(uint32_t src_node, const Parameters& parameters) {
     uint32_t M_pjbp = parameters.Get<uint32_t>("M_pjbp");
 
     std::vector<uint32_t> nbrs;
     {
         std::lock_guard<std::mutex> guard(query_locks_[src_node]);
-        nbrs = query_connect_graph_[src_node];
+        nbrs = query_nav_graph_[src_node];
     }
 
     for (auto des : nbrs) {
-        if (des >= query_connect_graph_.size()) continue;
+        if (des >= query_nav_graph_.size()) continue;
 
         bool need_prune = false;
         std::vector<uint32_t> candidates;
 
         {
             std::lock_guard<std::mutex> guard(query_locks_[des]);
-            auto& connect_nbrs = query_connect_graph_[des];
-            auto& modal_nbrs = query_modal_graph_[des];
+            auto& nav_nbrs = query_nav_graph_[des];
+            auto& aux_nbrs = query_aux_graph_[des];
 
-            // Skip if already in modal neighbors
-            if (std::find(modal_nbrs.begin(), modal_nbrs.end(), src_node) != modal_nbrs.end()) {
+            // Skip if already in auxiliary neighbors.
+            if (std::find(aux_nbrs.begin(), aux_nbrs.end(), src_node) != aux_nbrs.end()) {
                 continue;
             }
 
-            // Skip if already in connect neighbors
-            if (std::find(connect_nbrs.begin(), connect_nbrs.end(), src_node) != connect_nbrs.end()) {
+            // Skip if already in navigation neighbors.
+            if (std::find(nav_nbrs.begin(), nav_nbrs.end(), src_node) != nav_nbrs.end()) {
                 continue;
             }
 
-            if (connect_nbrs.size() < M_pjbp) {
-                connect_nbrs.push_back(src_node);
+            if (nav_nbrs.size() < M_pjbp) {
+                nav_nbrs.push_back(src_node);
             } else {
                 // Need pruning - copy candidates
                 need_prune = true;
-                candidates.reserve(connect_nbrs.size() + 1);
-                for (uint32_t n : connect_nbrs) {
+                candidates.reserve(nav_nbrs.size() + 1);
+                for (uint32_t n : nav_nbrs) {
                     candidates.push_back(n);
                 }
                 candidates.push_back(src_node);
@@ -565,11 +458,12 @@ void IndexSymGraph::QuerySupplyAddReverse(uint32_t src_node, const Parameters& p
 
         if (need_prune) {
             // Prune outside lock
-            PruneConnectReverseCandidates(des, query_data_, parameters, candidates);
+            std::vector<uint32_t> pruned;
+            PruneNavigation(candidates, des, query_data_, parameters, pruned);
 
             // Write back with lock
             std::lock_guard<std::mutex> guard(query_locks_[des]);
-            query_connect_graph_[des] = candidates;
+            query_nav_graph_[des] = pruned;
         }
     }
 }

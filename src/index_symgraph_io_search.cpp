@@ -7,21 +7,21 @@ void IndexSymGraph::BuildSearchGraphFastPath() {
 
     uint64_t total_edges = 0;
     for (uint32_t i = 0; i < n_keys; ++i) {
-        total_edges += key_modal_graph_[i].size();
-        total_edges += key_connect_graph_[i].size();
+        total_edges += key_aux_graph_[i].size();
+        total_edges += key_nav_graph_[i].size();
         search_graph_offsets_[static_cast<size_t>(i) + 1] = static_cast<uint32_t>(total_edges);
     }
 
     search_graph_neighbors_.resize(static_cast<size_t>(total_edges));
     uint32_t* out = search_graph_neighbors_.data();
     for (uint32_t i = 0; i < n_keys; ++i) {
-        if (!key_modal_graph_[i].empty()) {
-            std::memcpy(out, key_modal_graph_[i].data(), key_modal_graph_[i].size() * sizeof(uint32_t));
-            out += key_modal_graph_[i].size();
+        if (!key_aux_graph_[i].empty()) {
+            std::memcpy(out, key_aux_graph_[i].data(), key_aux_graph_[i].size() * sizeof(uint32_t));
+            out += key_aux_graph_[i].size();
         }
-        if (!key_connect_graph_[i].empty()) {
-            std::memcpy(out, key_connect_graph_[i].data(), key_connect_graph_[i].size() * sizeof(uint32_t));
-            out += key_connect_graph_[i].size();
+        if (!key_nav_graph_[i].empty()) {
+            std::memcpy(out, key_nav_graph_[i].data(), key_nav_graph_[i].size() * sizeof(uint32_t));
+            out += key_nav_graph_[i].size();
         }
     }
 
@@ -99,9 +99,9 @@ std::pair<uint32_t, uint32_t> IndexSymGraph::SearchKey(const float* query, size_
         } else {
             {
                 std::lock_guard<std::mutex> guard(key_locks_[cur_id]);
-                merged_nbrs = key_modal_graph_[cur_id];
-                merged_nbrs.insert(merged_nbrs.end(), key_connect_graph_[cur_id].begin(),
-                                   key_connect_graph_[cur_id].end());
+                merged_nbrs = key_aux_graph_[cur_id];
+                merged_nbrs.insert(merged_nbrs.end(), key_nav_graph_[cur_id].begin(),
+                                   key_nav_graph_[cur_id].end());
             }
             cur_nbrs = merged_nbrs.data();
             cur_size = merged_nbrs.size();
@@ -200,14 +200,14 @@ void IndexSymGraph::SaveIndex(const char* filename) {
     uint8_t normalize_flag = need_normalize ? 1 : 0;
     out.write((char*)&normalize_flag, sizeof(uint8_t));
 
-    // Write modal + connectivity neighbors
+    // Write auxiliary + navigation neighbors. The order is kept stable for compatibility.
     for (uint32_t i = 0; i < n_keys; ++i) {
-        uint32_t modal_size = key_modal_graph_[i].size();
-        uint32_t connect_size = key_connect_graph_[i].size();
-        out.write((char*)&modal_size, sizeof(uint32_t));
-        out.write((char*)key_modal_graph_[i].data(), sizeof(uint32_t) * modal_size);
-        out.write((char*)&connect_size, sizeof(uint32_t));
-        out.write((char*)key_connect_graph_[i].data(), sizeof(uint32_t) * connect_size);
+        uint32_t aux_size = key_aux_graph_[i].size();
+        uint32_t nav_size = key_nav_graph_[i].size();
+        out.write((char*)&aux_size, sizeof(uint32_t));
+        out.write((char*)key_aux_graph_[i].data(), sizeof(uint32_t) * aux_size);
+        out.write((char*)&nav_size, sizeof(uint32_t));
+        out.write((char*)key_nav_graph_[i].data(), sizeof(uint32_t) * nav_size);
     }
 
     // Write k2q_bridge
@@ -225,14 +225,14 @@ void IndexSymGraph::SaveIndex(const char* filename) {
     out.write((char*)&query_ep_, sizeof(uint32_t));
     out.write((char*)&n_queries, sizeof(uint32_t));
 
-    // Write query modal + connectivity neighbors
+    // Write query auxiliary + navigation neighbors.
     for (uint32_t i = 0; i < n_queries; ++i) {
-        uint32_t modal_size = query_modal_graph_[i].size();
-        uint32_t connect_size = query_connect_graph_[i].size();
-        out.write((char*)&modal_size, sizeof(uint32_t));
-        out.write((char*)query_modal_graph_[i].data(), sizeof(uint32_t) * modal_size);
-        out.write((char*)&connect_size, sizeof(uint32_t));
-        out.write((char*)query_connect_graph_[i].data(), sizeof(uint32_t) * connect_size);
+        uint32_t aux_size = query_aux_graph_[i].size();
+        uint32_t nav_size = query_nav_graph_[i].size();
+        out.write((char*)&aux_size, sizeof(uint32_t));
+        out.write((char*)query_aux_graph_[i].data(), sizeof(uint32_t) * aux_size);
+        out.write((char*)&nav_size, sizeof(uint32_t));
+        out.write((char*)query_nav_graph_[i].data(), sizeof(uint32_t) * nav_size);
     }
 
     // Write q2k_bridge flag + data (optional)
@@ -268,24 +268,24 @@ void IndexSymGraph::LoadIndex(const char* filename) {
     need_normalize = (normalize_flag != 0);
 
     // Resize structures
-    key_modal_graph_.resize(n_keys);
-    key_connect_graph_.resize(n_keys);
+    key_aux_graph_.resize(n_keys);
+    key_nav_graph_.resize(n_keys);
     key_locks_ = std::vector<std::mutex>(n_keys);
 
     float out_degree = 0.0;
 
     for (uint32_t i = 0; i < n_keys; ++i) {
-        uint32_t modal_size;
-        in.read((char*)&modal_size, sizeof(modal_size));
-        out_degree += modal_size;
-        key_modal_graph_[i].resize(modal_size);
-        in.read((char*)key_modal_graph_[i].data(), modal_size * sizeof(uint32_t));
+        uint32_t aux_size;
+        in.read((char*)&aux_size, sizeof(aux_size));
+        out_degree += aux_size;
+        key_aux_graph_[i].resize(aux_size);
+        in.read((char*)key_aux_graph_[i].data(), aux_size * sizeof(uint32_t));
 
-        uint32_t connect_size;
-        in.read((char*)&connect_size, sizeof(connect_size));
-        out_degree += connect_size;
-        key_connect_graph_[i].resize(connect_size);
-        in.read((char*)key_connect_graph_[i].data(), connect_size * sizeof(uint32_t));
+        uint32_t nav_size;
+        in.read((char*)&nav_size, sizeof(nav_size));
+        out_degree += nav_size;
+        key_nav_graph_[i].resize(nav_size);
+        in.read((char*)key_nav_graph_[i].data(), nav_size * sizeof(uint32_t));
     }
 
     // Read k2q_bridge (if available)
@@ -313,20 +313,20 @@ void IndexSymGraph::LoadIndex(const char* filename) {
         uint32_t n_queries;
         in.read((char*)&n_queries, sizeof(uint32_t));
 
-        query_modal_graph_.resize(n_queries);
-        query_connect_graph_.resize(n_queries);
+        query_aux_graph_.resize(n_queries);
+        query_nav_graph_.resize(n_queries);
         query_locks_ = std::vector<std::mutex>(n_queries);
 
         for (uint32_t i = 0; i < n_queries; ++i) {
-            uint32_t modal_size;
-            in.read((char*)&modal_size, sizeof(uint32_t));
-            query_modal_graph_[i].resize(modal_size);
-            in.read((char*)query_modal_graph_[i].data(), modal_size * sizeof(uint32_t));
+            uint32_t aux_size;
+            in.read((char*)&aux_size, sizeof(uint32_t));
+            query_aux_graph_[i].resize(aux_size);
+            in.read((char*)query_aux_graph_[i].data(), aux_size * sizeof(uint32_t));
 
-            uint32_t connect_size;
-            in.read((char*)&connect_size, sizeof(uint32_t));
-            query_connect_graph_[i].resize(connect_size);
-            in.read((char*)query_connect_graph_[i].data(), connect_size * sizeof(uint32_t));
+            uint32_t nav_size;
+            in.read((char*)&nav_size, sizeof(uint32_t));
+            query_nav_graph_[i].resize(nav_size);
+            in.read((char*)query_nav_graph_[i].data(), nav_size * sizeof(uint32_t));
         }
         num_queries_.store(n_queries);
         std::cout << "query graph loaded: " << n_queries << " nodes" << std::endl;
@@ -385,17 +385,17 @@ void IndexSymGraph::LoadKeyData(const char* key_file) {
 }
 
 void IndexSymGraph::ReserveKeyCapacity(uint32_t total_keys, const Parameters& parameters) {
-    if (total_keys <= key_modal_graph_.size()) {
+    if (total_keys <= key_aux_graph_.size()) {
         return;
     }
     InvalidateSearchGraphFastPath();
 
     uint32_t M_bridge = parameters.Get<uint32_t>("M_bridge");
     uint32_t M_pjbp = parameters.Get<uint32_t>("M_pjbp");
-    size_t old_size = key_modal_graph_.size();
+    size_t old_size = key_aux_graph_.size();
 
-    key_modal_graph_.resize(total_keys);
-    key_connect_graph_.resize(total_keys);
+    key_aux_graph_.resize(total_keys);
+    key_nav_graph_.resize(total_keys);
     k2q_bridge_.resize(total_keys);
 
     // std::mutex is neither copyable nor movable. Refresh lock arrays from scratch
@@ -406,8 +406,8 @@ void IndexSymGraph::ReserveKeyCapacity(uint32_t total_keys, const Parameters& pa
     k2q_bridge_locks_.swap(new_k2q_bridge_locks);
 
     for (size_t i = old_size; i < total_keys; ++i) {
-        key_modal_graph_[i].reserve(M_pjbp * SYMGRAPH_SLACK);
-        key_connect_graph_[i].reserve(M_pjbp * SYMGRAPH_SLACK * 2);
+        key_aux_graph_[i].reserve(M_pjbp * SYMGRAPH_SLACK);
+        key_nav_graph_[i].reserve(M_pjbp * SYMGRAPH_SLACK * 2);
         k2q_bridge_[i].reserve(M_bridge);
     }
 
@@ -416,17 +416,17 @@ void IndexSymGraph::ReserveKeyCapacity(uint32_t total_keys, const Parameters& pa
 }
 
 void IndexSymGraph::ReserveQueryCapacity(uint32_t total_queries, const Parameters& parameters) {
-    if (total_queries <= query_modal_graph_.size()) {
+    if (total_queries <= query_aux_graph_.size()) {
         return;
     }
     InvalidateSearchGraphFastPath();
 
     uint32_t M_bridge = parameters.Get<uint32_t>("M_bridge");
     uint32_t M_pjbp = parameters.Get<uint32_t>("M_pjbp");
-    size_t old_size = query_modal_graph_.size();
+    size_t old_size = query_aux_graph_.size();
 
-    query_modal_graph_.resize(total_queries);
-    query_connect_graph_.resize(total_queries);
+    query_aux_graph_.resize(total_queries);
+    query_nav_graph_.resize(total_queries);
     q2k_bridge_.resize(total_queries);
 
     std::vector<std::mutex> new_query_locks(total_queries);
@@ -435,8 +435,8 @@ void IndexSymGraph::ReserveQueryCapacity(uint32_t total_queries, const Parameter
     q2k_bridge_locks_.swap(new_q2k_bridge_locks);
 
     for (size_t i = old_size; i < total_queries; ++i) {
-        query_modal_graph_[i].reserve(M_pjbp * SYMGRAPH_SLACK);
-        query_connect_graph_[i].reserve(M_pjbp * SYMGRAPH_SLACK * 2);
+        query_aux_graph_[i].reserve(M_pjbp * SYMGRAPH_SLACK);
+        query_nav_graph_[i].reserve(M_pjbp * SYMGRAPH_SLACK * 2);
         q2k_bridge_[i].reserve(M_bridge);
     }
 
@@ -462,13 +462,13 @@ void IndexSymGraph::SaveProjectionGraph(const char* filename) {
 
     uint64_t total_edges = 0;
     for (uint32_t i = 0; i < n_keys; ++i) {
-        // Merge modal + connect into one neighbor list
-        uint32_t modal_size = key_modal_graph_[i].size();
-        uint32_t connect_size = key_connect_graph_[i].size();
-        uint32_t nbr_size = modal_size + connect_size;
+        // Merge auxiliary + navigation neighbors into one search-only list.
+        uint32_t aux_size = key_aux_graph_[i].size();
+        uint32_t nav_size = key_nav_graph_[i].size();
+        uint32_t nbr_size = aux_size + nav_size;
         out.write((char*)&nbr_size, sizeof(uint32_t));
-        out.write((char*)key_modal_graph_[i].data(), sizeof(uint32_t) * modal_size);
-        out.write((char*)key_connect_graph_[i].data(), sizeof(uint32_t) * connect_size);
+        out.write((char*)key_aux_graph_[i].data(), sizeof(uint32_t) * aux_size);
+        out.write((char*)key_nav_graph_[i].data(), sizeof(uint32_t) * nav_size);
         total_edges += nbr_size;
     }
 
@@ -492,17 +492,17 @@ void IndexSymGraph::LoadProjectionGraph(const char* filename) {
     need_normalize = (normalize_flag != 0);
 
     num_keys_.store(n_keys);
-    key_modal_graph_.resize(n_keys);
-    key_connect_graph_.resize(n_keys);
+    key_aux_graph_.resize(n_keys);
+    key_nav_graph_.resize(n_keys);
     key_locks_ = std::vector<std::mutex>(n_keys);
 
     uint64_t total_edges = 0;
     for (uint32_t i = 0; i < n_keys; ++i) {
         uint32_t nbr_size;
         in.read((char*)&nbr_size, sizeof(uint32_t));
-        key_modal_graph_[i].resize(nbr_size);
-        in.read((char*)key_modal_graph_[i].data(), sizeof(uint32_t) * nbr_size);
-        // connect graph stays empty — all neighbors loaded into modal
+        key_aux_graph_[i].resize(nbr_size);
+        in.read((char*)key_aux_graph_[i].data(), sizeof(uint32_t) * nbr_size);
+        // Navigation graph stays empty because all search-only neighbors are loaded as auxiliary edges.
         total_edges += nbr_size;
     }
 

@@ -224,7 +224,7 @@ int main(int argc, char** argv) {
                            "Run query-triggered local key repair after each query insertion");
         desc.add_options()("query_local_key_repair_M_sq",
                            po::value<uint32_t>(&query_local_key_repair_M_sq)->default_value(0),
-                           "How many residual q2k keys to inject into the anchor key modal pool");
+                           "How many residual q2k keys to inject into the anchor key auxiliary pool");
 
         po::variables_map vm;
         po::store(po::parse_command_line(argc, argv, desc), vm);

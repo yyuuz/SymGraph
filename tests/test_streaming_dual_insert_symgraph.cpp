@@ -419,10 +419,10 @@ int main(int argc, char** argv) {
     double build_seconds = std::chrono::duration_cast<std::chrono::duration<double>>(build_end - build_start).count();
     std::cout << "Initial build seconds: " << build_seconds << std::endl;
 
-    std::cout << "\n=== Refresh initial Q25+K0 index (default pipeline) ===" << std::endl;
+    std::cout << "\n=== Refresh initial Q25+K0 key graph (q2k-driven) ===" << std::endl;
     omp_set_num_threads(build_threads);
     auto setup_start = std::chrono::steady_clock::now();
-    index.RefreshIndex(build_params);
+    index.RefreshKeyGraphWithQ2K(build_params);
     auto setup_end = std::chrono::steady_clock::now();
     double setup_seconds =
         std::chrono::duration_cast<std::chrono::duration<double>>(setup_end - setup_start).count();

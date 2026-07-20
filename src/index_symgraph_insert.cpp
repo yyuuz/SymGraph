@@ -7,7 +7,7 @@ void IndexSymGraph::AddKeyWithId(const float* key_vec, uint32_t k_new, const Par
     uint32_t M_cross = 1;  // Use the strongest query anchor for phase-1 candidates.
     uint32_t M_q2k_update = GetOptionalParameter<uint32_t>(parameters, "M_q2k_update", M_bridge);
 
-    if (k_new >= key_modal_graph_.size()) {
+    if (k_new >= key_aux_graph_.size()) {
         return;  // Exceeds capacity
     }
 
@@ -46,8 +46,8 @@ void IndexSymGraph::AddKeyWithId(const float* key_vec, uint32_t k_new, const Par
         }
     }
 
-    // Step 2: Collect cross-modal candidates from top M_cross queries
-    std::vector<Neighbor> cross_modal_candidates;
+    // Step 2: Collect projected key candidates from top M_cross query anchors.
+    std::vector<uint32_t> projected_candidates;
     std::unordered_set<uint32_t> seen_keys;
 
     for (size_t i = 0; i < std::min((size_t)M_cross, q_context.size()); ++i) {
@@ -62,8 +62,7 @@ void IndexSymGraph::AddKeyWithId(const float* key_vec, uint32_t k_new, const Par
 
         for (const auto& [dist, k] : k_neighbors) {  // Extract key id from pair
             if (k != k_new && k < num_keys_.load() && seen_keys.find(k) == seen_keys.end()) {
-                float dist = distance_->compare(key_data_ + k * dimension_, key_vec, dimension_);
-                cross_modal_candidates.emplace_back(k, dist, false);
+                projected_candidates.push_back(k);
                 seen_keys.insert(k);
             }
         }
@@ -82,27 +81,22 @@ void IndexSymGraph::AddKeyWithId(const float* key_vec, uint32_t k_new, const Par
     t1 = std::chrono::high_resolution_clock::now();
 
     std::vector<uint32_t> phase1_neighbors;
-    if (!cross_modal_candidates.empty()) {
-        std::vector<uint32_t> candidate_ids;
-        candidate_ids.reserve(cross_modal_candidates.size());
-        for (const auto& cand : cross_modal_candidates) {
-            candidate_ids.push_back(cand.id);
-        }
-        PruneCandidatesCrossModal(candidate_ids, k_new, key_data_, query_data_, k2q_bridge_, parameters,
-                                  phase1_neighbors);
+    if (!projected_candidates.empty()) {
+        PruneAuxiliary(projected_candidates, k_new, key_data_, query_data_, k2q_bridge_, parameters,
+                       phase1_neighbors);
     }
 
     {
         std::lock_guard<std::mutex> guard(key_locks_[k_new]);
-        key_modal_graph_[k_new] = phase1_neighbors;
+        key_aux_graph_[k_new] = phase1_neighbors;
     }
-    KeyGraphAddReverse(k_new, parameters);
+    KeyAuxAddReverse(k_new, parameters);
 
     t2 = std::chrono::high_resolution_clock::now();
     elapsed = std::chrono::duration<double>(t2 - t1).count();
     time_phase1_build_.store(time_phase1_build_.load() + elapsed);
 
-    // Step 4: Phase 2 - Connectivity enhancement
+    // Step 4: Navigation Completion
     if (num_keys_.load() > 1 && key_ep_ < num_keys_.load()) {
         // Same-modal search
         t1 = std::chrono::high_resolution_clock::now();
@@ -118,40 +112,38 @@ void IndexSymGraph::AddKeyWithId(const float* key_vec, uint32_t k_new, const Par
         elapsed = std::chrono::duration<double>(t2 - t1).count();
         time_same_modal_search_.store(time_same_modal_search_.load() + elapsed);
 
-        // Phase 2 build
+        // Navigation-neighbor pruning
         t1 = std::chrono::high_resolution_clock::now();
 
         // Filter out existing neighbors
         std::unordered_set<uint32_t> existing(phase1_neighbors.begin(), phase1_neighbors.end());
         existing.insert(k_new);
 
-        std::vector<Neighbor> filtered;
+        std::vector<uint32_t> filtered;
         for (auto& n : search_retset) {
             if (existing.find(n.id) == existing.end()) {
-                filtered.push_back(n);
+                filtered.push_back(n.id);
             }
         }
 
         std::vector<uint32_t> phase2_neighbors;
         if (!filtered.empty()) {
-            PruneSearchCandidates(filtered, key_vec, k_new, key_data_, key_modal_graph_,
-                                  key_connect_graph_, key_locks_, parameters,
-                                  phase2_neighbors);
+            PruneNavigation(filtered, k_new, key_data_, parameters, phase2_neighbors);
         }
 
-        // Add to supply_nbrs_ and reverse links
+        // Add navigation edges and reverse links.
         if (!phase2_neighbors.empty()) {
             {
                 std::lock_guard<std::mutex> guard(key_locks_[k_new]);
-                key_connect_graph_[k_new].clear();
+                key_nav_graph_[k_new].clear();
                 for (uint32_t nbr : phase2_neighbors) {
-                    if (std::find(key_modal_graph_[k_new].begin(), key_modal_graph_[k_new].end(), nbr) ==
-                        key_modal_graph_[k_new].end()) {
-                        key_connect_graph_[k_new].push_back(nbr);
+                    if (std::find(key_aux_graph_[k_new].begin(), key_aux_graph_[k_new].end(), nbr) ==
+                        key_aux_graph_[k_new].end()) {
+                        key_nav_graph_[k_new].push_back(nbr);
                     }
                 }
             }
-            KeySupplyAddReverse(k_new, parameters);
+            KeyNavigationAddReverse(k_new, parameters);
         }
 
         t2 = std::chrono::high_resolution_clock::now();
@@ -163,7 +155,7 @@ void IndexSymGraph::AddKeyWithId(const float* key_vec, uint32_t k_new, const Par
 uint32_t IndexSymGraph::AddQuery(const float* query_vec, const Parameters& parameters) {
     InvalidateSearchGraphFastPath();
     uint32_t q_new = num_queries_.fetch_add(1);
-    if (q_new >= query_modal_graph_.size()) {
+    if (q_new >= query_aux_graph_.size()) {
         return q_new;
     }
     uint32_t enable_local_key_repair =
@@ -182,7 +174,7 @@ void IndexSymGraph::AddQueryWithId(const float* query_vec, uint32_t q_new, const
     uint32_t M_cross = 1;  // Use the strongest key anchor for phase-1 candidates.
     uint32_t M_k2q_update = GetOptionalParameter<uint32_t>(parameters, "M_k2q_update", M_bridge);
 
-    if (q_new >= query_modal_graph_.size()) {
+    if (q_new >= query_aux_graph_.size()) {
         return;
     }
 
@@ -221,8 +213,8 @@ void IndexSymGraph::AddQueryWithId(const float* query_vec, uint32_t q_new, const
         }
     }
 
-    // Step 2: Collect cross-modal candidates from top M_cross keys
-    std::vector<Neighbor> cross_modal_candidates;
+    // Step 2: Collect projected query candidates from top M_cross key anchors.
+    std::vector<uint32_t> projected_candidates;
     std::unordered_set<uint32_t> seen_queries;
 
     for (size_t i = 0; i < std::min((size_t)M_cross, k_context.size()); ++i) {
@@ -236,8 +228,7 @@ void IndexSymGraph::AddQueryWithId(const float* query_vec, uint32_t q_new, const
 
         for (const auto& [dist, q] : q_neighbors) {  // Extract query id from pair
             if (q != q_new && q < num_queries_.load() && seen_queries.find(q) == seen_queries.end()) {
-                float dist = distance_->compare(query_data_ + q * dimension_, query_vec, dimension_);
-                cross_modal_candidates.emplace_back(q, dist, false);
+                projected_candidates.push_back(q);
                 seen_queries.insert(q);
             }
         }
@@ -256,21 +247,22 @@ void IndexSymGraph::AddQueryWithId(const float* query_vec, uint32_t q_new, const
     t1 = std::chrono::high_resolution_clock::now();
 
     std::vector<uint32_t> phase1_neighbors;
-    if (!cross_modal_candidates.empty()) {
-        PruneCandidates(cross_modal_candidates, query_vec, q_new, query_data_, parameters, phase1_neighbors);
+    if (!projected_candidates.empty()) {
+        PruneAuxiliary(projected_candidates, q_new, query_data_, key_data_, q2k_bridge_, parameters,
+                       phase1_neighbors);
     }
 
     {
         std::lock_guard<std::mutex> guard(query_locks_[q_new]);
-        query_modal_graph_[q_new] = phase1_neighbors;
+        query_aux_graph_[q_new] = phase1_neighbors;
     }
-    QueryGraphAddReverse(q_new, parameters);
+    QueryAuxAddReverse(q_new, parameters);
 
     t2 = std::chrono::high_resolution_clock::now();
     elapsed = std::chrono::duration<double>(t2 - t1).count();
     time_phase1_build_.store(time_phase1_build_.load() + elapsed);
 
-    // Step 4: Phase 2 - Connectivity enhancement
+    // Step 4: Navigation Completion
     if (num_queries_.load() > 1 && query_ep_ < num_queries_.load()) {
         // Same-modal search
         t1 = std::chrono::high_resolution_clock::now();
@@ -286,38 +278,36 @@ void IndexSymGraph::AddQueryWithId(const float* query_vec, uint32_t q_new, const
         elapsed = std::chrono::duration<double>(t2 - t1).count();
         time_same_modal_search_.store(time_same_modal_search_.load() + elapsed);
 
-        // Phase 2 build
+        // Navigation-neighbor pruning
         t1 = std::chrono::high_resolution_clock::now();
 
         std::unordered_set<uint32_t> existing(phase1_neighbors.begin(), phase1_neighbors.end());
         existing.insert(q_new);
 
-        std::vector<Neighbor> filtered;
+        std::vector<uint32_t> filtered;
         for (auto& n : search_retset) {
             if (existing.find(n.id) == existing.end()) {
-                filtered.push_back(n);
+                filtered.push_back(n.id);
             }
         }
 
         std::vector<uint32_t> phase2_neighbors;
         if (!filtered.empty()) {
-            PruneSearchCandidates(filtered, query_vec, q_new, query_data_, query_modal_graph_,
-                                  query_connect_graph_, query_locks_, parameters,
-                                  phase2_neighbors);
+            PruneNavigation(filtered, q_new, query_data_, parameters, phase2_neighbors);
         }
 
         if (!phase2_neighbors.empty()) {
             {
                 std::lock_guard<std::mutex> guard(query_locks_[q_new]);
-                query_connect_graph_[q_new].clear();
+                query_nav_graph_[q_new].clear();
                 for (uint32_t nbr : phase2_neighbors) {
-                    if (std::find(query_modal_graph_[q_new].begin(), query_modal_graph_[q_new].end(), nbr) ==
-                        query_modal_graph_[q_new].end()) {
-                        query_connect_graph_[q_new].push_back(nbr);
+                    if (std::find(query_aux_graph_[q_new].begin(), query_aux_graph_[q_new].end(), nbr) ==
+                        query_aux_graph_[q_new].end()) {
+                        query_nav_graph_[q_new].push_back(nbr);
                     }
                 }
             }
-            QuerySupplyAddReverse(q_new, parameters);
+            QueryNavigationAddReverse(q_new, parameters);
         }
 
         t2 = std::chrono::high_resolution_clock::now();
@@ -329,7 +319,7 @@ void IndexSymGraph::AddQueryWithId(const float* query_vec, uint32_t q_new, const
 void IndexSymGraph::AddQueryWithLocalKeyRepairWithId(const float* query_vec, uint32_t q_new,
                                                     const Parameters& parameters) {
     AddQueryWithId(query_vec, q_new, parameters);
-    RepairKeyModalNeighborhoodFromQuery(q_new, parameters);
+    RepairKeyAuxNeighborhoodFromQuery(q_new, parameters);
 }
 
 void IndexSymGraph::BatchAddQueriesWithIds(uint32_t query_begin_id, uint32_t query_end_id,
@@ -337,7 +327,7 @@ void IndexSymGraph::BatchAddQueriesWithIds(uint32_t query_begin_id, uint32_t que
     if (query_end_id <= query_begin_id) {
         return;
     }
-    if (query_end_id > query_modal_graph_.size()) {
+    if (query_end_id > query_aux_graph_.size()) {
         throw std::runtime_error("BatchAddQueriesWithIds exceeds reserved query capacity.");
     }
     if (query_data_ == nullptr) {
@@ -370,28 +360,28 @@ void IndexSymGraph::BatchAddQueriesWithIds(uint32_t query_begin_id, uint32_t que
     }
 }
 
-void IndexSymGraph::RemoveKeyModalReverseLinks(uint32_t key_id) {
-    if (key_id >= key_modal_graph_.size()) {
+void IndexSymGraph::RemoveKeyAuxReverseLinks(uint32_t key_id) {
+    if (key_id >= key_aux_graph_.size()) {
         return;
     }
 
     std::vector<uint32_t> affected;
     {
         std::lock_guard<std::mutex> guard(key_locks_[key_id]);
-        affected = key_modal_graph_[key_id];
+        affected = key_aux_graph_[key_id];
     }
 
     for (uint32_t nbr : affected) {
-        if (nbr >= key_modal_graph_.size()) {
+        if (nbr >= key_aux_graph_.size()) {
             continue;
         }
         std::lock_guard<std::mutex> guard(key_locks_[nbr]);
-        auto& modal_nbrs = key_modal_graph_[nbr];
-        modal_nbrs.erase(std::remove(modal_nbrs.begin(), modal_nbrs.end(), key_id), modal_nbrs.end());
+        auto& aux_nbrs = key_aux_graph_[nbr];
+        aux_nbrs.erase(std::remove(aux_nbrs.begin(), aux_nbrs.end(), key_id), aux_nbrs.end());
     }
 }
 
-void IndexSymGraph::RepairKeyModalNeighborhoodFromQuery(uint32_t query_id, const Parameters& parameters) {
+void IndexSymGraph::RepairKeyAuxNeighborhoodFromQuery(uint32_t query_id, const Parameters& parameters) {
     uint32_t cur_num_queries = num_queries_.load();
     uint32_t cur_num_keys = num_keys_.load();
     if (query_id >= cur_num_queries || query_id >= q2k_bridge_.size() || cur_num_keys == 0) {
@@ -415,28 +405,25 @@ void IndexSymGraph::RepairKeyModalNeighborhoodFromQuery(uint32_t query_id, const
     }
 
     uint32_t anchor_key = q2k_copy[0].second;
-    if (anchor_key >= cur_num_keys || anchor_key >= key_modal_graph_.size()) {
+    if (anchor_key >= cur_num_keys || anchor_key >= key_aux_graph_.size()) {
         return;
     }
 
-    const float* anchor_vec = key_data_ + static_cast<size_t>(anchor_key) * dimension_;
-
-    std::vector<uint32_t> existing_modal;
+    std::vector<uint32_t> existing_aux;
     {
         std::lock_guard<std::mutex> guard(key_locks_[anchor_key]);
-        existing_modal = key_modal_graph_[anchor_key];
+        existing_aux = key_aux_graph_[anchor_key];
     }
 
-    std::vector<Neighbor> candidates;
-    candidates.reserve(existing_modal.size() + std::min<size_t>(M_sq, q2k_copy.size() - 1));
+    std::vector<uint32_t> candidates;
+    candidates.reserve(existing_aux.size() + std::min<size_t>(M_sq, q2k_copy.size() - 1));
     std::unordered_set<uint32_t> seen;
 
-    for (uint32_t kid : existing_modal) {
+    for (uint32_t kid : existing_aux) {
         if (kid >= cur_num_keys || kid == anchor_key || !seen.insert(kid).second) {
             continue;
         }
-        float dist = distance_->compare(anchor_vec, key_data_ + static_cast<size_t>(kid) * dimension_, dimension_);
-        candidates.emplace_back(kid, dist, false);
+        candidates.push_back(kid);
     }
 
     size_t added_from_query = 0;
@@ -445,27 +432,26 @@ void IndexSymGraph::RepairKeyModalNeighborhoodFromQuery(uint32_t query_id, const
         if (kid >= cur_num_keys || kid == anchor_key || !seen.insert(kid).second) {
             continue;
         }
-        float dist = distance_->compare(anchor_vec, key_data_ + static_cast<size_t>(kid) * dimension_, dimension_);
-        candidates.emplace_back(kid, dist, false);
+        candidates.push_back(kid);
         ++added_from_query;
     }
     if (candidates.empty()) {
         return;
     }
 
-    std::vector<uint32_t> pruned_modal;
-    PruneCandidates(candidates, anchor_vec, anchor_key, key_data_, parameters, pruned_modal);
-    if (pruned_modal.empty()) {
+    std::vector<uint32_t> pruned_aux;
+    PruneAuxiliary(candidates, anchor_key, key_data_, query_data_, k2q_bridge_, parameters, pruned_aux);
+    if (pruned_aux.empty()) {
         return;
     }
 
-    RemoveKeyModalReverseLinks(anchor_key);
+    RemoveKeyAuxReverseLinks(anchor_key);
     {
         std::lock_guard<std::mutex> guard(key_locks_[anchor_key]);
-        key_modal_graph_[anchor_key] = pruned_modal;
+        key_aux_graph_[anchor_key] = pruned_aux;
     }
     if (add_reverse != 0) {
-        KeyGraphAddReverse(anchor_key, parameters);
+        KeyAuxAddReverse(anchor_key, parameters);
     }
 }
 

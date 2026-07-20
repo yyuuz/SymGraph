@@ -72,16 +72,16 @@ class IndexSymGraph : public Index {
         if (visited_list_pool_ != nullptr) {
             delete visited_list_pool_;
         }
-        uint32_t pool_size = key_modal_graph_.empty() ? num_keys_.load()
-                                                      : static_cast<uint32_t>(key_modal_graph_.size());
+        uint32_t pool_size = key_aux_graph_.empty() ? num_keys_.load()
+                                                      : static_cast<uint32_t>(key_aux_graph_.size());
         visited_list_pool_ = new VisitedListPool(num_threads, pool_size);
     }
 
     // Accessors
-    CompactGraph& GetKeyGraph() { return key_modal_graph_; }
-    CompactGraph& GetQueryGraph() { return query_modal_graph_; }
-    CompactGraph& GetKeyConnectGraph() { return key_connect_graph_; }
-    CompactGraph& GetQueryConnectGraph() { return query_connect_graph_; }
+    CompactGraph& GetKeyAuxGraph() { return key_aux_graph_; }
+    CompactGraph& GetQueryAuxGraph() { return query_aux_graph_; }
+    CompactGraph& GetKeyNavGraph() { return key_nav_graph_; }
+    CompactGraph& GetQueryNavGraph() { return query_nav_graph_; }
     uint32_t GetNumKeys() const { return num_keys_.load(); }
     uint32_t GetNumQueries() const { return num_queries_.load(); }
     std::vector<std::vector<std::pair<float, uint32_t>>>& GetK2QBridge() { return k2q_bridge_; }
@@ -100,10 +100,7 @@ class IndexSymGraph : public Index {
     void ReserveQueryCapacity(uint32_t total_queries, const Parameters& parameters);
 
     // Refresh interface
-    void RefreshIndex(const Parameters& parameters);
-    void RefreshAllBridges(const Parameters& parameters);
-    void RefreshKeyGraph(const Parameters& parameters);
-    void RefreshQueryGraph(const Parameters& parameters);
+    void RefreshKeyGraphWithQ2K(const Parameters& parameters);
 
     // External data pointers
     void SetQueryData(const float* query_data, uint32_t num_queries) {
@@ -120,13 +117,13 @@ class IndexSymGraph : public Index {
     VisitedListPool* visited_list_pool_{nullptr};
 
    private:
-    // Dual graph structure (modal neighbors from phase 1)
-    CompactGraph key_modal_graph_;
-    CompactGraph query_modal_graph_;
+    // Auxiliary graphs G_k^a and G_q^a from anchor projection.
+    CompactGraph key_aux_graph_;
+    CompactGraph query_aux_graph_;
 
-    // Connectivity enhancement graph (phase 2)
-    CompactGraph key_connect_graph_;
-    CompactGraph query_connect_graph_;
+    // Navigation graphs G_k^n and G_q^n from same-side search completion.
+    CompactGraph key_nav_graph_;
+    CompactGraph query_nav_graph_;
 
     // Dynamic bridges stored as sorted (distance, id) pairs.
     std::vector<std::vector<std::pair<float, uint32_t>>> q2k_bridge_;  // Query -> (dist, key_id) sorted
@@ -184,26 +181,19 @@ class IndexSymGraph : public Index {
                                   std::vector<Neighbor>& full_retset);
 
     // Graph maintenance helpers
-    void PruneCandidates(std::vector<Neighbor>& candidates, const float* query, uint32_t tgt,
-                         const float* data, const Parameters& parameters, std::vector<uint32_t>& pruned_list);
+    void PruneAuxiliary(std::vector<uint32_t>& candidates, uint32_t tgt,
+                        const float* data, const float* cross_modal_data,
+                        const std::vector<std::vector<std::pair<float, uint32_t>>>& bridges,
+                        const Parameters& parameters, std::vector<uint32_t>& pruned_list);
 
-    void PruneCandidatesCrossModal(std::vector<uint32_t>& candidates, uint32_t tgt,
-                                   const float* data, const float* cross_modal_data,
-                                   const std::vector<std::vector<std::pair<float, uint32_t>>>& bridges,
-                                   const Parameters& parameters, std::vector<uint32_t>& pruned_list);
+    void PruneNavigation(std::vector<uint32_t>& candidates, uint32_t tgt_node,
+                         const float* data, const Parameters& parameters,
+                         std::vector<uint32_t>& pruned_list);
 
-    void PruneSearchCandidates(std::vector<Neighbor>& search_pool, const float* query, uint32_t qid,
-                               const float* data, CompactGraph& modal_graph,
-                               CompactGraph& connect_graph, std::vector<std::mutex>& locks,
-                               const Parameters& parameters, std::vector<uint32_t>& pruned_list);
-
-    void KeyGraphAddReverse(uint32_t src_node, const Parameters& parameters);
-    void QueryGraphAddReverse(uint32_t src_node, const Parameters& parameters);
-    void KeySupplyAddReverse(uint32_t src_node, const Parameters& parameters);
-    void QuerySupplyAddReverse(uint32_t src_node, const Parameters& parameters);
-
-    void PruneConnectReverseCandidates(uint32_t tgt_node, const float* data,
-                                       const Parameters& parameters, std::vector<uint32_t>& candidates);
+    void KeyAuxAddReverse(uint32_t src_node, const Parameters& parameters);
+    void QueryAuxAddReverse(uint32_t src_node, const Parameters& parameters);
+    void KeyNavigationAddReverse(uint32_t src_node, const Parameters& parameters);
+    void QueryNavigationAddReverse(uint32_t src_node, const Parameters& parameters);
 
     void UpdateQ2KBridge(uint32_t query_id, uint32_t new_key_id, const float* new_key_vec,
                          uint32_t M_bridge);
@@ -216,8 +206,8 @@ class IndexSymGraph : public Index {
     void BruteForceKNN(const float* query, const float* data, uint32_t n_data, uint32_t k,
                        std::vector<uint32_t>& result);
 
-    void RemoveKeyModalReverseLinks(uint32_t key_id);
-    void RepairKeyModalNeighborhoodFromQuery(uint32_t query_id, const Parameters& parameters);
+    void RemoveKeyAuxReverseLinks(uint32_t key_id);
+    void RepairKeyAuxNeighborhoodFromQuery(uint32_t query_id, const Parameters& parameters);
 };
 
 }  // namespace efanna2e
