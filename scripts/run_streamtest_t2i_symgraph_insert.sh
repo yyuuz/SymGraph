@@ -46,14 +46,14 @@ LOG_PATH="${OUTPUT_ROOT}/symgraph_t2i_streaming_insert.log"
 for value_name in INSERT_THREADS SEARCH_THREADS; do
   value="${!value_name}"
   if ! [[ "${value}" =~ ^[0-9]+$ ]] || [[ "${value}" -le 0 ]]; then
-    echo "${value_name} 必须是正整数，当前为: ${value}" >&2
+    echo "${value_name} must be a positive integer; got: ${value}" >&2
     exit 1
   fi
 done
 
 if [[ -n "${RESUME_INDEX_PATH}" ]]; then
   if ! [[ "${RESUME_BASE_SIZE}" =~ ^[0-9]+$ ]] || [[ "${RESUME_BASE_SIZE}" -le 0 ]]; then
-    echo "启用 resume 时，RESUME_BASE_SIZE 必须是正整数，当前为: ${RESUME_BASE_SIZE}" >&2
+    echo "RESUME_BASE_SIZE must be a positive integer when resume is enabled; got: ${RESUME_BASE_SIZE}" >&2
     exit 1
   fi
 fi
@@ -63,13 +63,13 @@ mkdir -p "${OUTPUT_ROOT}/checkpoints"
 ln -sfn "${OUTPUT_ROOT}" "${LATEST_LINK}"
 
 if [[ ! -x "${BUILD_DIR}/tests/test_streaming_insert_symgraph" ]]; then
-  echo "test_streaming_insert_symgraph 不存在，请先在 ${BUILD_DIR} 完成编译。" >&2
+  echo "Missing binary: ${BUILD_DIR}/tests/test_streaming_insert_symgraph. Build the repository first." >&2
   exit 1
 fi
 
 for path in "${K0_PATH}" "${KSTREAM_PATH}" "${QUERY_TRAIN_PATH}" "${QUERY_EVAL_PATH}"; do
   if [[ ! -f "${path}" ]]; then
-    echo "缺少输入文件: ${path}" >&2
+    echo "Missing required input file: ${path}" >&2
     exit 1
   fi
 done
@@ -77,13 +77,13 @@ done
 for ckpt in "${CHECKPOINTS[@]}"; do
   gt_path="${GT_DIR}/gt.eval.base_${ckpt}.ibin"
   if [[ ! -f "${gt_path}" ]]; then
-    echo "缺少 checkpoint GT: ${gt_path}" >&2
+    echo "Missing checkpoint ground truth: ${gt_path}" >&2
     exit 1
   fi
 done
 
 if [[ -n "${RESUME_INDEX_PATH}" ]] && [[ ! -f "${RESUME_INDEX_PATH}" ]]; then
-  echo "resume checkpoint 不存在: ${RESUME_INDEX_PATH}" >&2
+  echo "Resume checkpoint does not exist: ${RESUME_INDEX_PATH}" >&2
   exit 1
 fi
 

@@ -1,6 +1,5 @@
 //
-// Created by 付聪 on 2017/6/21.
-// Modified  by 陈萌 on 2024/4/30
+// Utility routines used by the graph index.
 // 
 
 #ifndef EFANNA2E_UTIL_H

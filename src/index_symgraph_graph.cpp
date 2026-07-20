@@ -375,7 +375,7 @@ void IndexSymGraph::KeyGraphAddReverse(uint32_t src_node, const Parameters& para
                     candidates.push_back(src_node);
 
                     std::vector<uint32_t> pruned;
-                    // 优化：改用同模态剪枝，避免跨模态bridge访问开销
+                    // Use same-modality pruning to avoid extra cross-modal bridge lookups.
                     PruneConnectReverseCandidates(des, key_data_, parameters, candidates);
                     pruned = candidates;
 
@@ -439,7 +439,7 @@ void IndexSymGraph::QueryGraphAddReverse(uint32_t src_node, const Parameters& pa
                     candidates.push_back(src_node);
 
                     std::vector<uint32_t> pruned;
-                    // 优化：改用同模态剪枝，避免跨模态bridge访问开销
+                    // Use same-modality pruning to avoid extra cross-modal bridge lookups.
                     PruneConnectReverseCandidates(des, query_data_, parameters, candidates);
                     pruned = candidates;
 

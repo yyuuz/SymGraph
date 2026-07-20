@@ -26,7 +26,8 @@ QUERY_EVAL_PATH="${INPUT_ROOT}/clip-webvid-2.5M/query.10k.fbin"
 GT_DIR="${STREAM_INPUT_ROOT}/gt"
 
 DATA_TYPE="float"
-DIST="ip"
+DATASET="webvid-2.5M"
+DIST="$(dataset_dist "${DATASET}")"
 INITIAL_QUERY_SIZE=625085
 M_BRIDGE=100
 M_PJBP=35
@@ -40,7 +41,7 @@ L_VALUES=(50 60 70 80 90 100 120 150 200 260 320 400 500)
 
 for value in "${BUILD_THREADS}" "${SEARCH_THREADS}"; do
   if ! [[ "${value}" =~ ^[0-9]+$ ]] || [[ "${value}" -le 0 ]]; then
-    echo "线程数必须是正整数，当前为: ${value}" >&2
+    echo "Thread counts must be positive integers; got: ${value}" >&2
     exit 1
   fi
 done

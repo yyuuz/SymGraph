@@ -29,7 +29,8 @@ QUERY_TRAIN_PATH="${INPUT_ROOT}/clip-webvid-2.5M/query.train.slice50.fbin"
 QUERY_EVAL_PATH="${INPUT_ROOT}/clip-webvid-2.5M/query.10k.fbin"
 
 DATA_TYPE="float"
-DIST="ip"
+DATASET="webvid-2.5M"
+DIST="$(dataset_dist "${DATASET}")"
 M_BRIDGE=100
 M_PJBP=35
 L_PJPQ=500
@@ -45,7 +46,7 @@ LOG_PATH="${OUTPUT_ROOT}/symgraph_webvid_streaming_insert.log"
 for value_name in INSERT_THREADS SEARCH_THREADS; do
   value="${!value_name}"
   if ! [[ "${value}" =~ ^[0-9]+$ ]] || [[ "${value}" -le 0 ]]; then
-    echo "${value_name} 必须是正整数，当前为: ${value}"
+    echo "${value_name} must be a positive integer; got: ${value}" >&2
     exit 1
   fi
 done
@@ -55,11 +56,11 @@ mkdir -p "${OUTPUT_ROOT}/checkpoints"
 ln -sfn "${OUTPUT_ROOT}" "${LATEST_LINK}"
 
 if [[ ! -x "${BUILD_DIR}/tests/test_streaming_insert_symgraph" ]]; then
-  echo "test_streaming_insert_symgraph 不存在，请先在 ${BUILD_DIR} 完成编译。"
+  echo "Missing binary: ${BUILD_DIR}/tests/test_streaming_insert_symgraph. Build the repository first." >&2
   exit 1
 fi
 if [[ ! -f "${RESUME_INDEX_PATH}" ]]; then
-  echo "resume checkpoint 不存在: ${RESUME_INDEX_PATH}"
+  echo "Resume checkpoint does not exist: ${RESUME_INDEX_PATH}" >&2
   exit 1
 fi
 
