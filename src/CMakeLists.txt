@@ -8,7 +8,7 @@ set(CPP_SOURCES
     index_symgraph_insert.cpp
     index_symgraph_graph.cpp
     index_symgraph_io_search.cpp
-    index_symgraph_refresh.cpp
+    index_symgraph_edge_compaction.cpp
 )
 
 add_library(${PROJECT_NAME} ${CPP_SOURCES})

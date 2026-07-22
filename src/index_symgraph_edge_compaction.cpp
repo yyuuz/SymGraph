@@ -2,31 +2,32 @@
 
 namespace efanna2e {
 
-void IndexSymGraph::RefreshKeyGraphWithQ2K(const Parameters& parameters) {
+void IndexSymGraph::EdgeCompactionWithQ2K(const Parameters& parameters) {
     uint32_t n_keys = num_keys_.load();
     uint32_t n_queries = num_queries_.load();
     uint32_t M_bridge = parameters.Get<uint32_t>("M_bridge");
     uint32_t M_sq = GetOptionalParameter<uint32_t>(parameters, "M_sq", M_bridge);
     uint32_t M_pjbp = parameters.Get<uint32_t>("M_pjbp");
-    uint32_t L_pjpq = GetOptionalParameter<uint32_t>(parameters, "L_rebuild",
-                                                     parameters.Get<uint32_t>("L_pjpq"));
+    uint32_t L_pjpq = GetOptionalParameter<uint32_t>(
+        parameters, "L_edge_compaction",
+        GetOptionalParameter<uint32_t>(parameters, "L_rebuild", parameters.Get<uint32_t>("L_pjpq")));
     uint32_t enable_phase2 = GetOptionalParameter<uint32_t>(parameters, "roar_phase2", 1);
 
     if (n_keys == 0 || n_queries == 0) {
-        std::cout << "  [Key] Skip q2k-driven refresh due to empty data" << std::endl;
+        std::cout << "  [Key] Skip Q2K-driven edge compaction due to empty data" << std::endl;
         return;
     }
     if (key_data_ == nullptr || query_data_ == nullptr) {
-        throw std::runtime_error("Key/query data must be set before q2k-driven key graph refresh.");
+        throw std::runtime_error("Key/query data must be set before Q2K-driven edge compaction.");
     }
     if (q2k_bridge_.size() < n_queries) {
         throw std::runtime_error("q2k_bridge is not loaded or has insufficient size.");
     }
 
-    Parameters refresh_params = parameters;
-    refresh_params.Set<uint32_t>("L_pjpq", L_pjpq);
+    Parameters compaction_params = parameters;
+    compaction_params.Set<uint32_t>("L_pjpq", L_pjpq);
 
-    std::cout << "  [Key] Q2K-driven refresh" << std::endl;
+    std::cout << "  [Key] Q2K-driven edge compaction" << std::endl;
     std::cout << "  Keys: " << n_keys << ", Queries: " << n_queries
               << ", M_sq: " << M_sq << ", M_pjbp: " << M_pjbp
               << ", L_pjpq: " << L_pjpq << std::endl;
@@ -38,7 +39,7 @@ void IndexSymGraph::RefreshKeyGraphWithQ2K(const Parameters& parameters) {
         key_nav_graph_[k].clear();
     }
 
-    std::cout << "  [Key] Phase 1: refreshing auxiliary neighbors from stored q2k anchors" << std::endl;
+    std::cout << "  [Key] Phase 1: compacting auxiliary neighbors from stored q2k anchors" << std::endl;
 #pragma omp parallel for schedule(dynamic, 128)
     for (uint32_t q = 0; q < n_queries; ++q) {
         std::vector<std::pair<float, uint32_t>> q2k_copy;
@@ -65,7 +66,7 @@ void IndexSymGraph::RefreshKeyGraphWithQ2K(const Parameters& parameters) {
 
         std::vector<uint32_t> pruned;
         if (!candidates.empty()) {
-            PruneAuxiliary(candidates, cur_tgt, key_data_, query_data_, k2q_bridge_, refresh_params, pruned);
+            PruneAuxiliary(candidates, cur_tgt, key_data_, query_data_, k2q_bridge_, compaction_params, pruned);
         }
 
         {
@@ -77,7 +78,7 @@ void IndexSymGraph::RefreshKeyGraphWithQ2K(const Parameters& parameters) {
     std::cout << "  [Key] Adding reverse links for Phase 1" << std::endl;
 #pragma omp parallel for schedule(dynamic, 256)
     for (uint32_t k = 0; k < n_keys; ++k) {
-        KeyAuxAddReverse(k, refresh_params);
+        KeyAuxAddReverse(k, compaction_params);
     }
 
     std::cout << "  [Key] Enforcing auxiliary degree cap" << std::endl;
@@ -98,7 +99,7 @@ void IndexSymGraph::RefreshKeyGraphWithQ2K(const Parameters& parameters) {
         }
 
         std::vector<uint32_t> pruned;
-        PruneAuxiliary(candidates, k, key_data_, query_data_, k2q_bridge_, refresh_params, pruned);
+        PruneAuxiliary(candidates, k, key_data_, query_data_, k2q_bridge_, compaction_params, pruned);
 
         {
             std::lock_guard<std::mutex> guard(key_locks_[k]);
@@ -107,7 +108,7 @@ void IndexSymGraph::RefreshKeyGraphWithQ2K(const Parameters& parameters) {
     }
 
     if (enable_phase2 == 0) {
-        std::cout << "  [Key] Phase 2 skipped (roar_phase2=0)" << std::endl;
+        std::cout << "  [Key] Phase 2 skipped" << std::endl;
         CalculateKeyEp();
         return;
     }
@@ -121,7 +122,7 @@ void IndexSymGraph::RefreshKeyGraphWithQ2K(const Parameters& parameters) {
         std::vector<Neighbor> search_retset;
         search_retset.reserve(L_pjpq);
         NeighborPriorityQueue search_pool;
-        SearchKeyGraphInternal(search_pool, key_data_ + k * dimension_, k, refresh_params, visited, search_retset);
+        SearchKeyGraphInternal(search_pool, key_data_ + k * dimension_, k, compaction_params, visited, search_retset);
 
         std::vector<uint32_t> filtered;
         filtered.reserve(search_retset.size());
@@ -132,7 +133,7 @@ void IndexSymGraph::RefreshKeyGraphWithQ2K(const Parameters& parameters) {
 
         std::vector<uint32_t> pruned;
         if (!filtered.empty()) {
-            PruneNavigation(filtered, k, key_data_, refresh_params, pruned);
+            PruneNavigation(filtered, k, key_data_, compaction_params, pruned);
         }
         new_nav[k] = std::move(pruned);
     }
@@ -160,7 +161,7 @@ void IndexSymGraph::RefreshKeyGraphWithQ2K(const Parameters& parameters) {
             std::lock_guard<std::mutex> guard(key_locks_[k]);
             key_nav_graph_[k] = filtered;
         }
-        KeyNavigationAddReverse(k, refresh_params);
+        KeyNavigationAddReverse(k, compaction_params);
     }
 
     CalculateKeyEp();

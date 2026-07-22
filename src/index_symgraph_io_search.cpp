@@ -204,6 +204,61 @@ void IndexSymGraph::SaveIndex(const char* filename) {
     std::cout << "Index saved to " << filename << std::endl;
 }
 
+void IndexSymGraph::LoadSearchIndex(const char* filename) {
+    std::ifstream in(filename, std::ios::binary);
+    if (!in.is_open()) {
+        throw std::runtime_error("cannot open file for loading");
+    }
+
+    in.read((char*)&key_ep_, sizeof(uint32_t));
+    uint32_t n_keys;
+    in.read((char*)&n_keys, sizeof(uint32_t));
+    uint8_t normalize_flag;
+    in.read((char*)&normalize_flag, sizeof(uint8_t));
+    need_normalize = (normalize_flag != 0);
+    if (n_keys == 0) {
+        throw std::runtime_error("search index contains no key nodes");
+    }
+
+    key_aux_graph_.resize(n_keys);
+    key_nav_graph_.resize(n_keys);
+
+    float out_degree = 0.0;
+
+    for (uint32_t i = 0; i < n_keys; ++i) {
+        uint32_t aux_size;
+        in.read((char*)&aux_size, sizeof(aux_size));
+        out_degree += aux_size;
+        key_aux_graph_[i].resize(aux_size);
+        in.read((char*)key_aux_graph_[i].data(), aux_size * sizeof(uint32_t));
+
+        uint32_t nav_size;
+        in.read((char*)&nav_size, sizeof(nav_size));
+        out_degree += nav_size;
+        key_nav_graph_[i].resize(nav_size);
+        in.read((char*)key_nav_graph_[i].data(), nav_size * sizeof(uint32_t));
+    }
+
+    num_keys_.store(n_keys);
+    num_queries_.store(0);
+    query_ep_ = 0;
+
+    key_locks_.clear();
+    query_locks_.clear();
+    k2q_bridge_.clear();
+    q2k_bridge_.clear();
+    k2q_bridge_locks_.clear();
+    q2k_bridge_locks_.clear();
+    query_aux_graph_.clear();
+    query_nav_graph_.clear();
+
+    in.close();
+
+    std::cout << "Search index loaded from " << filename << ", ep: " << key_ep_
+              << ", avg_degree: " << out_degree / n_keys
+              << ", need_normalize: " << (need_normalize ? "true" : "false") << std::endl;
+}
+
 void IndexSymGraph::LoadIndex(const char* filename) {
     std::ifstream in(filename, std::ios::binary);
     if (!in.is_open()) {
@@ -347,7 +402,7 @@ void IndexSymGraph::ReserveKeyCapacity(uint32_t total_keys, const Parameters& pa
     key_nav_graph_.resize(total_keys);
     k2q_bridge_.resize(total_keys);
 
-    // std::mutex is neither copyable nor movable. Refresh lock arrays from scratch
+    // std::mutex is neither copyable nor movable. Recreate lock arrays from scratch
     // before streaming insertion starts; there is no concurrent access at this point.
     std::vector<std::mutex> new_key_locks(total_keys);
     key_locks_.swap(new_key_locks);

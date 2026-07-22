@@ -59,6 +59,7 @@ class IndexSymGraph : public Index {
     // Persistence interface
     void SaveIndex(const char* filename);
     void LoadIndex(const char* filename);
+    void LoadSearchIndex(const char* filename);
 
     // External data attachment
     void LoadKeyData(const char* key_file);
@@ -83,7 +84,7 @@ class IndexSymGraph : public Index {
     std::vector<std::vector<std::pair<float, uint32_t>>>& GetK2QBridge() { return k2q_bridge_; }
     std::vector<std::vector<std::pair<float, uint32_t>>>& GetQ2KBridge() { return q2k_bridge_; }
 
-    // Diagnostic and refresh helpers
+    // Diagnostic helpers
     void SearchQueryGraph(const float* query, uint32_t k, const Parameters& parameters,
                           std::vector<std::pair<float, uint32_t>>& results);
 
@@ -95,8 +96,8 @@ class IndexSymGraph : public Index {
 
     void ReserveQueryCapacity(uint32_t total_queries, const Parameters& parameters);
 
-    // Refresh interface
-    void RefreshKeyGraphWithQ2K(const Parameters& parameters);
+    // Edge compaction interface
+    void EdgeCompactionWithQ2K(const Parameters& parameters);
 
     // External data pointers
     void SetQueryData(const float* query_data, uint32_t num_queries) {

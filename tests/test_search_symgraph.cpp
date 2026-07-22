@@ -155,7 +155,7 @@ int main(int argc, char **argv) {
 
     // Load index
     std::cout << "Loading index: " << index_file << std::endl;
-    index.LoadIndex(index_file.c_str());
+    index.LoadSearchIndex(index_file.c_str());
 
     // Load key data
     index.LoadKeyData(key_data_file.c_str());

@@ -403,13 +403,13 @@ int main(int argc, char** argv) {
             std::chrono::duration_cast<std::chrono::duration<double>>(build_end - build_start).count();
         std::cout << "Initial build seconds: " << build_seconds << std::endl;
 
-        std::cout << "\n=== Refresh initial K0 key graph (q2k-driven) ===" << std::endl;
+        std::cout << "\n=== Edge compaction on initial K0 key graph (Q2K-driven) ===" << std::endl;
         auto setup_start = std::chrono::steady_clock::now();
-        index.RefreshKeyGraphWithQ2K(params);
+        index.EdgeCompactionWithQ2K(params);
         auto setup_end = std::chrono::steady_clock::now();
         double setup_seconds =
             std::chrono::duration_cast<std::chrono::duration<double>>(setup_end - setup_start).count();
-        std::cout << "Initial setup seconds: " << setup_seconds << std::endl;
+        std::cout << "Initial edge compaction seconds: " << setup_seconds << std::endl;
         cumulative_setup_seconds += setup_seconds;
 
         index.ReserveKeyCapacity(total_keys, params);

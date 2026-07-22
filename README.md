@@ -11,7 +11,8 @@ The main implementation is `efanna2e::IndexSymGraph` in `include/index_symgraph.
 - Key-side streaming insertion: `src/index_symgraph_insert.cpp`, `IndexSymGraph::AddKey` and `IndexSymGraph::AddKeyWithId`
 - Query-side streaming insertion: `src/index_symgraph_insert.cpp`, `IndexSymGraph::AddQuery` and `IndexSymGraph::AddQueryWithId`
 - Query-triggered local key repair: `src/index_symgraph_insert.cpp`, `IndexSymGraph::AddQueryWithLocalKeyRepairWithId`
-- Graph search and index persistence: `src/index_symgraph_io_search.cpp`
+- Graph search and index persistence: `src/index_symgraph_io_search.cpp`; pure search uses
+  `IndexSymGraph::LoadSearchIndex` to load only the key graph from a full index file
 - Build/search/streaming drivers: `tests/test_build_symgraph.cpp`, `tests/test_search_symgraph.cpp`, `tests/test_streaming_insert_symgraph.cpp`, and `tests/test_streaming_dual_insert_symgraph.cpp`
 
 The streaming evaluation scripts use the paper-default SymGraph parameters: `M_bridge=100`, `M_pjbp=35`, and `L_pjpq=500`. The static build helper is a compact example; for exact parameter sweeps or alternative construction settings, invoke `build/tests/test_build_symgraph` directly.
