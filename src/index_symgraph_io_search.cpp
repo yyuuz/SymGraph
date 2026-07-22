@@ -395,7 +395,7 @@ void IndexSymGraph::ReserveKeyCapacity(uint32_t total_keys, const Parameters& pa
     }
 
     uint32_t M_bridge = parameters.Get<uint32_t>("M_bridge");
-    uint32_t M_pjbp = parameters.Get<uint32_t>("M_pjbp");
+    uint32_t M = parameters.Get<uint32_t>("M");
     size_t old_size = key_aux_graph_.size();
 
     key_aux_graph_.resize(total_keys);
@@ -410,8 +410,8 @@ void IndexSymGraph::ReserveKeyCapacity(uint32_t total_keys, const Parameters& pa
     k2q_bridge_locks_.swap(new_k2q_bridge_locks);
 
     for (size_t i = old_size; i < total_keys; ++i) {
-        key_aux_graph_[i].reserve(M_pjbp * SYMGRAPH_SLACK);
-        key_nav_graph_[i].reserve(M_pjbp * SYMGRAPH_SLACK * 2);
+        key_aux_graph_[i].reserve(M * SYMGRAPH_SLACK);
+        key_nav_graph_[i].reserve(M * SYMGRAPH_SLACK * 2);
         k2q_bridge_[i].reserve(M_bridge);
     }
 
@@ -425,7 +425,7 @@ void IndexSymGraph::ReserveQueryCapacity(uint32_t total_queries, const Parameter
     }
 
     uint32_t M_bridge = parameters.Get<uint32_t>("M_bridge");
-    uint32_t M_pjbp = parameters.Get<uint32_t>("M_pjbp");
+    uint32_t M = parameters.Get<uint32_t>("M");
     size_t old_size = query_aux_graph_.size();
 
     query_aux_graph_.resize(total_queries);
@@ -438,8 +438,8 @@ void IndexSymGraph::ReserveQueryCapacity(uint32_t total_queries, const Parameter
     q2k_bridge_locks_.swap(new_q2k_bridge_locks);
 
     for (size_t i = old_size; i < total_queries; ++i) {
-        query_aux_graph_[i].reserve(M_pjbp * SYMGRAPH_SLACK);
-        query_nav_graph_[i].reserve(M_pjbp * SYMGRAPH_SLACK * 2);
+        query_aux_graph_[i].reserve(M * SYMGRAPH_SLACK);
+        query_nav_graph_[i].reserve(M * SYMGRAPH_SLACK * 2);
         q2k_bridge_[i].reserve(M_bridge);
     }
 

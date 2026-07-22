@@ -7,9 +7,9 @@ void IndexSymGraph::EdgeCompactionWithQ2K(const Parameters& parameters) {
     uint32_t n_queries = num_queries_.load();
     uint32_t M_bridge = parameters.Get<uint32_t>("M_bridge");
     uint32_t M_sq = GetOptionalParameter<uint32_t>(parameters, "M_sq", M_bridge);
-    uint32_t M_pjbp = parameters.Get<uint32_t>("M_pjbp");
-    uint32_t L_pjpq = GetOptionalParameter<uint32_t>(parameters, "L_edge_compaction",
-                                                     parameters.Get<uint32_t>("L_pjpq"));
+    uint32_t M = parameters.Get<uint32_t>("M");
+    uint32_t L = GetOptionalParameter<uint32_t>(parameters, "L_edge_compaction",
+                                                     parameters.Get<uint32_t>("L"));
     uint32_t enable_navigation_compaction =
         GetOptionalParameter<uint32_t>(parameters, "enable_navigation_compaction", 1);
 
@@ -25,12 +25,12 @@ void IndexSymGraph::EdgeCompactionWithQ2K(const Parameters& parameters) {
     }
 
     Parameters compaction_params = parameters;
-    compaction_params.Set<uint32_t>("L_pjpq", L_pjpq);
+    compaction_params.Set<uint32_t>("L", L);
 
     std::cout << "  [Key] Q2K-driven edge compaction" << std::endl;
     std::cout << "  Keys: " << n_keys << ", Queries: " << n_queries
-              << ", M_sq: " << M_sq << ", M_pjbp: " << M_pjbp
-              << ", L_pjpq: " << L_pjpq << std::endl;
+              << ", M_sq: " << M_sq << ", M: " << M
+              << ", L: " << L << std::endl;
 
 #pragma omp parallel for schedule(dynamic, 2048)
     for (uint32_t k = 0; k < n_keys; ++k) {
@@ -89,7 +89,7 @@ void IndexSymGraph::EdgeCompactionWithQ2K(const Parameters& parameters) {
             std::lock_guard<std::mutex> guard(key_locks_[k]);
             nbr_copy = key_aux_graph_[k];
         }
-        if (nbr_copy.size() <= M_pjbp) continue;
+        if (nbr_copy.size() <= M) continue;
 
         std::vector<uint32_t> candidates;
         candidates.reserve(nbr_copy.size());
@@ -120,7 +120,7 @@ void IndexSymGraph::EdgeCompactionWithQ2K(const Parameters& parameters) {
     for (uint32_t k = 0; k < n_keys; ++k) {
         boost::dynamic_bitset<> visited(n_keys, false);
         std::vector<Neighbor> search_retset;
-        search_retset.reserve(L_pjpq);
+        search_retset.reserve(L);
         NeighborPriorityQueue search_pool;
         SearchKeyGraphInternal(search_pool, key_data_ + k * dimension_, k, compaction_params, visited, search_retset);
 
@@ -141,7 +141,7 @@ void IndexSymGraph::EdgeCompactionWithQ2K(const Parameters& parameters) {
 #pragma omp parallel for schedule(dynamic, 128)
     for (uint32_t k = 0; k < n_keys; ++k) {
         std::vector<uint32_t> filtered;
-        filtered.reserve(M_pjbp);
+        filtered.reserve(M);
 
         std::vector<uint32_t> aux_copy;
         {
@@ -154,7 +154,7 @@ void IndexSymGraph::EdgeCompactionWithQ2K(const Parameters& parameters) {
             if (std::find(aux_copy.begin(), aux_copy.end(), nbr) != aux_copy.end()) continue;
             if (std::find(filtered.begin(), filtered.end(), nbr) != filtered.end()) continue;
             filtered.push_back(nbr);
-            if (filtered.size() >= M_pjbp) break;
+            if (filtered.size() >= M) break;
         }
 
         {

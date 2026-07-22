@@ -8,7 +8,7 @@ void IndexSymGraph::BuildSymGraph(size_t n_query, const float* query_data, size_
 
     // Get parameters
     uint32_t M_bridge = parameters.Get<uint32_t>("M_bridge");
-    uint32_t M_pjbp = parameters.Get<uint32_t>("M_pjbp");
+    uint32_t M = parameters.Get<uint32_t>("M");
     uint32_t num_threads = parameters.Get<uint32_t>("num_threads");
     uint32_t cold_start_size = 1000;  // Default value
     try {
@@ -50,13 +50,13 @@ void IndexSymGraph::BuildSymGraph(size_t n_query, const float* query_data, size_
     k2q_bridge_locks_ = std::vector<std::mutex>(n_key);
 
     for (size_t i = 0; i < n_key; ++i) {
-        key_aux_graph_[i].reserve(M_pjbp * SYMGRAPH_SLACK);
-        key_nav_graph_[i].reserve(M_pjbp * SYMGRAPH_SLACK * 2);
+        key_aux_graph_[i].reserve(M * SYMGRAPH_SLACK);
+        key_nav_graph_[i].reserve(M * SYMGRAPH_SLACK * 2);
         k2q_bridge_[i].reserve(M_bridge);
     }
     for (size_t i = 0; i < n_query; ++i) {
-        query_aux_graph_[i].reserve(M_pjbp * SYMGRAPH_SLACK);
-        query_nav_graph_[i].reserve(M_pjbp * SYMGRAPH_SLACK * 2);
+        query_aux_graph_[i].reserve(M * SYMGRAPH_SLACK);
+        query_nav_graph_[i].reserve(M * SYMGRAPH_SLACK * 2);
         q2k_bridge_[i].reserve(M_bridge);
     }
 

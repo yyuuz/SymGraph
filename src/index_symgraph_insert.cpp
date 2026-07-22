@@ -3,7 +3,7 @@
 namespace efanna2e {
 void IndexSymGraph::AddKeyWithId(const float* key_vec, uint32_t k_new, const Parameters& parameters) {
     uint32_t M_bridge = parameters.Get<uint32_t>("M_bridge");
-    uint32_t L_pjpq = parameters.Get<uint32_t>("L_pjpq");
+    uint32_t L = parameters.Get<uint32_t>("L");
     uint32_t M_cross = 1;  // Use the strongest query anchor for phase-1 candidates.
     uint32_t M_q2k_update = GetOptionalParameter<uint32_t>(parameters, "M_q2k_update", M_bridge);
 
@@ -16,7 +16,7 @@ void IndexSymGraph::AddKeyWithId(const float* key_vec, uint32_t k_new, const Par
 
     boost::dynamic_bitset<> visited(num_queries_.load(), false);
     std::vector<Neighbor> full_retset;
-    full_retset.reserve(L_pjpq);
+    full_retset.reserve(L);
     NeighborPriorityQueue search_pool;
 
     if (num_queries_.load() > 0) {
@@ -103,7 +103,7 @@ void IndexSymGraph::AddKeyWithId(const float* key_vec, uint32_t k_new, const Par
 
         boost::dynamic_bitset<> visited2(num_keys_.load(), false);
         std::vector<Neighbor> search_retset;
-        search_retset.reserve(L_pjpq);
+        search_retset.reserve(L);
         NeighborPriorityQueue search_pool2;
 
         SearchKeyGraphInternal(search_pool2, key_vec, k_new, parameters, visited2, search_retset);
@@ -169,7 +169,7 @@ uint32_t IndexSymGraph::AddQuery(const float* query_vec, const Parameters& param
 
 void IndexSymGraph::AddQueryWithId(const float* query_vec, uint32_t q_new, const Parameters& parameters) {
     uint32_t M_bridge = parameters.Get<uint32_t>("M_bridge");
-    uint32_t L_pjpq = parameters.Get<uint32_t>("L_pjpq");
+    uint32_t L = parameters.Get<uint32_t>("L");
     uint32_t M_cross = 1;  // Use the strongest key anchor for phase-1 candidates.
     uint32_t M_k2q_update = GetOptionalParameter<uint32_t>(parameters, "M_k2q_update", M_bridge);
 
@@ -182,7 +182,7 @@ void IndexSymGraph::AddQueryWithId(const float* query_vec, uint32_t q_new, const
 
     boost::dynamic_bitset<> visited(num_keys_.load(), false);
     std::vector<Neighbor> full_retset;
-    full_retset.reserve(L_pjpq);
+    full_retset.reserve(L);
     NeighborPriorityQueue search_pool;
 
     if (num_keys_.load() > 0) {
@@ -268,7 +268,7 @@ void IndexSymGraph::AddQueryWithId(const float* query_vec, uint32_t q_new, const
 
         boost::dynamic_bitset<> visited2(num_queries_.load(), false);
         std::vector<Neighbor> search_retset;
-        search_retset.reserve(L_pjpq);
+        search_retset.reserve(L);
         NeighborPriorityQueue search_pool2;
 
         SearchQueryGraphInternal(search_pool2, query_vec, q_new, parameters, visited2, search_retset);

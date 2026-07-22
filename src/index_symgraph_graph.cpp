@@ -5,7 +5,7 @@ void IndexSymGraph::SearchKeyGraphInternal(NeighborPriorityQueue& search_queue, 
                                            uint32_t tgt, const Parameters& parameters,
                                            boost::dynamic_bitset<>& visited,
                                            std::vector<Neighbor>& full_retset) {
-    uint32_t L_pq = parameters.Get<uint32_t>("L_pjpq");
+    uint32_t L_pq = parameters.Get<uint32_t>("L");
     search_queue.reserve(L_pq);
 
     uint32_t cur_num_keys = num_keys_.load();
@@ -50,7 +50,7 @@ void IndexSymGraph::SearchQueryGraphInternal(NeighborPriorityQueue& search_queue
                                              uint32_t tgt, const Parameters& parameters,
                                              boost::dynamic_bitset<>& visited,
                                              std::vector<Neighbor>& full_retset) {
-    uint32_t L_pq = parameters.Get<uint32_t>("L_pjpq");
+    uint32_t L_pq = parameters.Get<uint32_t>("L");
     search_queue.reserve(L_pq);
 
     uint32_t cur_num_queries = num_queries_.load();
@@ -96,7 +96,7 @@ void IndexSymGraph::PruneAuxiliary(
     std::vector<uint32_t>& candidates, uint32_t tgt, const float* data, const float* cross_modal_data,
     const std::vector<std::vector<std::pair<float, uint32_t>>>& bridges, const Parameters& parameters,
     std::vector<uint32_t>& pruned_list) {
-    uint32_t M_pjbp = parameters.Get<uint32_t>("M_pjbp");
+    uint32_t M = parameters.Get<uint32_t>("M");
 
     if (candidates.empty()) return;
     if (tgt >= bridges.size() || bridges[tgt].empty()) return;
@@ -136,11 +136,11 @@ void IndexSymGraph::PruneAuxiliary(
     std::sort(candidates_with_dist.begin(), candidates_with_dist.end());
 
     std::vector<uint32_t> result;
-    result.reserve(M_pjbp * SYMGRAPH_SLACK);
+    result.reserve(M * SYMGRAPH_SLACK);
     result.push_back(candidates_with_dist[0].second);
 
     // RNG-style pruning in the original modality.
-    for (size_t i = 1; i < candidates_with_dist.size() && result.size() < M_pjbp; ++i) {
+    for (size_t i = 1; i < candidates_with_dist.size() && result.size() < M; ++i) {
         uint32_t p_id = candidates_with_dist[i].second;
         float p_dist =
             distance_->compare(data + tgt * dimension_, data + p_id * dimension_, dimension_);
@@ -161,7 +161,7 @@ void IndexSymGraph::PruneAuxiliary(
     }
 
     // If still not enough, add more (without RNG constraint)
-    for (size_t i = 1; i < candidates_with_dist.size() && result.size() < M_pjbp; ++i) {
+    for (size_t i = 1; i < candidates_with_dist.size() && result.size() < M; ++i) {
         uint32_t c_id = candidates_with_dist[i].second;
         if (std::find(result.begin(), result.end(), c_id) == result.end()) {
             result.push_back(c_id);
@@ -174,7 +174,7 @@ void IndexSymGraph::PruneAuxiliary(
 void IndexSymGraph::PruneNavigation(std::vector<uint32_t>& candidates, uint32_t tgt_node,
                                     const float* data, const Parameters& parameters,
                                     std::vector<uint32_t>& pruned_list) {
-    uint32_t M_pjbp = parameters.Get<uint32_t>("M_pjbp");
+    uint32_t M = parameters.Get<uint32_t>("M");
 
     pruned_list.clear();
     if (candidates.empty()) return;
@@ -202,10 +202,10 @@ void IndexSymGraph::PruneNavigation(std::vector<uint32_t>& candidates, uint32_t 
 
     // RNG-style pruning
     std::vector<uint32_t> result;
-    result.reserve(M_pjbp);
+    result.reserve(M);
     result.push_back(candidates_with_dist[0].second);
 
-    for (size_t i = 1; i < candidates_with_dist.size() && result.size() < M_pjbp; ++i) {
+    for (size_t i = 1; i < candidates_with_dist.size() && result.size() < M; ++i) {
         float p_dist = candidates_with_dist[i].first;
         uint32_t p_id = candidates_with_dist[i].second;
 
@@ -224,7 +224,7 @@ void IndexSymGraph::PruneNavigation(std::vector<uint32_t>& candidates, uint32_t 
     }
 
     // If still not enough, add more without RNG constraint
-    for (size_t i = 1; i < candidates_with_dist.size() && result.size() < M_pjbp; ++i) {
+    for (size_t i = 1; i < candidates_with_dist.size() && result.size() < M; ++i) {
         uint32_t c_id = candidates_with_dist[i].second;
         if (std::find(result.begin(), result.end(), c_id) == result.end()) {
             result.push_back(c_id);
@@ -235,7 +235,7 @@ void IndexSymGraph::PruneNavigation(std::vector<uint32_t>& candidates, uint32_t 
 }
 
 void IndexSymGraph::KeyAuxAddReverse(uint32_t src_node, const Parameters& parameters) {
-    uint32_t M_pjbp = parameters.Get<uint32_t>("M_pjbp");
+    uint32_t M = parameters.Get<uint32_t>("M");
     uint32_t M_bridge = parameters.Get<uint32_t>("M_bridge");
 
     std::vector<uint32_t> nbrs;
@@ -257,7 +257,7 @@ void IndexSymGraph::KeyAuxAddReverse(uint32_t src_node, const Parameters& parame
             auto& nav_nbrs = key_nav_graph_[des];
 
             if (std::find(aux_nbrs.begin(), aux_nbrs.end(), src_node) == aux_nbrs.end()) {
-                if (aux_nbrs.size() < M_pjbp) {
+                if (aux_nbrs.size() < M) {
                     aux_nbrs.push_back(src_node);
                     accepted = true;
                     nav_nbrs.erase(std::remove(nav_nbrs.begin(), nav_nbrs.end(), src_node),
@@ -297,7 +297,7 @@ void IndexSymGraph::KeyAuxAddReverse(uint32_t src_node, const Parameters& parame
 }
 
 void IndexSymGraph::QueryAuxAddReverse(uint32_t src_node, const Parameters& parameters) {
-    uint32_t M_pjbp = parameters.Get<uint32_t>("M_pjbp");
+    uint32_t M = parameters.Get<uint32_t>("M");
     uint32_t M_bridge = parameters.Get<uint32_t>("M_bridge");
 
     std::vector<uint32_t> nbrs;
@@ -319,7 +319,7 @@ void IndexSymGraph::QueryAuxAddReverse(uint32_t src_node, const Parameters& para
             auto& nav_nbrs = query_nav_graph_[des];
 
             if (std::find(aux_nbrs.begin(), aux_nbrs.end(), src_node) == aux_nbrs.end()) {
-                if (aux_nbrs.size() < M_pjbp) {
+                if (aux_nbrs.size() < M) {
                     aux_nbrs.push_back(src_node);
                     accepted = true;
                     nav_nbrs.erase(std::remove(nav_nbrs.begin(), nav_nbrs.end(), src_node),
@@ -359,7 +359,7 @@ void IndexSymGraph::QueryAuxAddReverse(uint32_t src_node, const Parameters& para
 }
 
 void IndexSymGraph::KeyNavigationAddReverse(uint32_t src_node, const Parameters& parameters) {
-    uint32_t M_pjbp = parameters.Get<uint32_t>("M_pjbp");
+    uint32_t M = parameters.Get<uint32_t>("M");
 
     std::vector<uint32_t> nbrs;
     {
@@ -388,7 +388,7 @@ void IndexSymGraph::KeyNavigationAddReverse(uint32_t src_node, const Parameters&
                 continue;
             }
 
-            if (nav_nbrs.size() < M_pjbp) {
+            if (nav_nbrs.size() < M) {
                 nav_nbrs.push_back(src_node);
             } else {
                 // Need pruning - copy candidates
@@ -414,7 +414,7 @@ void IndexSymGraph::KeyNavigationAddReverse(uint32_t src_node, const Parameters&
 }
 
 void IndexSymGraph::QueryNavigationAddReverse(uint32_t src_node, const Parameters& parameters) {
-    uint32_t M_pjbp = parameters.Get<uint32_t>("M_pjbp");
+    uint32_t M = parameters.Get<uint32_t>("M");
 
     std::vector<uint32_t> nbrs;
     {
@@ -443,7 +443,7 @@ void IndexSymGraph::QueryNavigationAddReverse(uint32_t src_node, const Parameter
                 continue;
             }
 
-            if (nav_nbrs.size() < M_pjbp) {
+            if (nav_nbrs.size() < M) {
                 nav_nbrs.push_back(src_node);
             } else {
                 // Need pruning - copy candidates
