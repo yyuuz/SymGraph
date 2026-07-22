@@ -1,42 +1,6 @@
 #include "index_symgraph_common.h"
 
 namespace efanna2e {
-void IndexSymGraph::BuildSearchGraphFastPath() {
-    uint32_t n_keys = num_keys_.load();
-    search_graph_offsets_.assign(static_cast<size_t>(n_keys) + 1, 0);
-
-    uint64_t total_edges = 0;
-    for (uint32_t i = 0; i < n_keys; ++i) {
-        total_edges += key_aux_graph_[i].size();
-        total_edges += key_nav_graph_[i].size();
-        search_graph_offsets_[static_cast<size_t>(i) + 1] = static_cast<uint32_t>(total_edges);
-    }
-
-    search_graph_neighbors_.resize(static_cast<size_t>(total_edges));
-    uint32_t* out = search_graph_neighbors_.data();
-    for (uint32_t i = 0; i < n_keys; ++i) {
-        if (!key_aux_graph_[i].empty()) {
-            std::memcpy(out, key_aux_graph_[i].data(), key_aux_graph_[i].size() * sizeof(uint32_t));
-            out += key_aux_graph_[i].size();
-        }
-        if (!key_nav_graph_[i].empty()) {
-            std::memcpy(out, key_nav_graph_[i].data(), key_nav_graph_[i].size() * sizeof(uint32_t));
-            out += key_nav_graph_[i].size();
-        }
-    }
-
-    search_graph_fast_path_enabled_ = true;
-}
-
-void IndexSymGraph::InvalidateSearchGraphFastPath() {
-    if (!search_graph_fast_path_enabled_ && search_graph_offsets_.empty() && search_graph_neighbors_.empty()) {
-        return;
-    }
-    search_graph_fast_path_enabled_ = false;
-    search_graph_offsets_.clear();
-    search_graph_neighbors_.clear();
-}
-
 std::pair<uint32_t, uint32_t> IndexSymGraph::SearchKey(const float* query, size_t k, size_t& qid,
                                                        const Parameters& parameters, unsigned* indices,
                                                        std::vector<float>& res_dists) {
@@ -45,9 +9,13 @@ std::pair<uint32_t, uint32_t> IndexSymGraph::SearchKey(const float* query, size_
     uint32_t search_entry_prefetch_lines = parameters.Get<uint32_t>("search_entry_prefetch_lines");
     uint32_t search_current_graph_prefetch_lines = parameters.Get<uint32_t>("search_current_graph_prefetch_lines");
     uint32_t search_vector_prefetch_lines = parameters.Get<uint32_t>("search_vector_prefetch_lines");
-    uint32_t search_graph_prefetch_lines = parameters.Get<uint32_t>("search_graph_prefetch_lines");
     uint32_t search_next_vector_prefetch_lines = parameters.Get<uint32_t>("search_next_vector_prefetch_lines");
     NeighborPriorityQueue search_queue(L_pq);
+    uint32_t cur_num_keys = num_keys_.load();
+
+    if (cur_num_keys == 0 || key_ep_ >= cur_num_keys) {
+        throw std::runtime_error("cannot search an empty key graph");
+    }
 
     // Normalize query if index data was normalized (for IP/COSINE distance)
     std::vector<float> normalized_query;
@@ -87,48 +55,20 @@ std::pair<uint32_t, uint32_t> IndexSymGraph::SearchKey(const float* query, size_
     while (search_queue.has_unexpanded_node()) {
         auto cur_check_node = search_queue.closest_unexpanded();
         auto cur_id = cur_check_node.id;
-        const uint32_t* cur_nbrs = nullptr;
-        size_t cur_size = 0;
-        std::vector<uint32_t> merged_nbrs;
-
-        if (search_graph_fast_path_enabled_ && cur_id + 1 < search_graph_offsets_.size()) {
-            uint32_t offset = search_graph_offsets_[cur_id];
-            uint32_t next_offset = search_graph_offsets_[cur_id + 1];
-            cur_nbrs = search_graph_neighbors_.data() + offset;
-            cur_size = next_offset - offset;
-        } else {
-            {
-                std::lock_guard<std::mutex> guard(key_locks_[cur_id]);
-                merged_nbrs = key_aux_graph_[cur_id];
-                merged_nbrs.insert(merged_nbrs.end(), key_nav_graph_[cur_id].begin(),
-                                   key_nav_graph_[cur_id].end());
-            }
-            cur_nbrs = merged_nbrs.data();
-            cur_size = merged_nbrs.size();
-        }
+        if (cur_id >= cur_num_keys || cur_id >= key_aux_graph_.size()) continue;
 
         ++hops;
 
-        if (search_graph_fast_path_enabled_ && cur_size > 0 && search_current_graph_prefetch_lines > 0) {
-            prefetch_lines_t0(reinterpret_cast<const char*>(cur_nbrs),
-                              static_cast<int32_t>(search_current_graph_prefetch_lines));
-        }
-
-        size_t initial_prefetch = std::min(cur_size, static_cast<size_t>(search_prefetch_len));
-        for (size_t i = 0; i < initial_prefetch; ++i) {
-            uint32_t pref_id = *(cur_nbrs + i);
-            _mm_prefetch(reinterpret_cast<const char*>(visited_array + pref_id), _MM_HINT_T0);
-            if (search_vector_prefetch_lines > 0) {
-                prefetch_lines_t1(reinterpret_cast<const char*>(key_data_ + static_cast<size_t>(pref_id) * dimension_),
-                                  static_cast<int32_t>(search_vector_prefetch_lines));
+        auto visit_neighbors = [&](const std::vector<uint32_t>& nbrs) {
+            if (!nbrs.empty() && search_current_graph_prefetch_lines > 0) {
+                prefetch_lines_t0(reinterpret_cast<const char*>(nbrs.data()),
+                                  static_cast<int32_t>(search_current_graph_prefetch_lines));
             }
-        }
 
-        for (size_t j = 0; j < cur_size; ++j) {
-            uint32_t nbr = *(cur_nbrs + j);
-
-            if (j + search_prefetch_len < cur_size) {
-                uint32_t pref_id = *(cur_nbrs + j + search_prefetch_len);
+            size_t initial_prefetch = std::min(nbrs.size(), static_cast<size_t>(search_prefetch_len));
+            for (size_t i = 0; i < initial_prefetch; ++i) {
+                uint32_t pref_id = nbrs[i];
+                if (pref_id >= cur_num_keys) continue;
                 _mm_prefetch(reinterpret_cast<const char*>(visited_array + pref_id), _MM_HINT_T0);
                 if (search_vector_prefetch_lines > 0) {
                     prefetch_lines_t1(reinterpret_cast<const char*>(key_data_ + static_cast<size_t>(pref_id) * dimension_),
@@ -136,27 +76,38 @@ std::pair<uint32_t, uint32_t> IndexSymGraph::SearchKey(const float* query, size_
                 }
             }
 
-            if (visited_array[nbr] != visited_array_tag) {
+            for (size_t j = 0; j < nbrs.size(); ++j) {
+                uint32_t nbr = nbrs[j];
+
+                if (j + search_prefetch_len < nbrs.size()) {
+                    uint32_t pref_id = nbrs[j + search_prefetch_len];
+                    if (pref_id < cur_num_keys) {
+                        _mm_prefetch(reinterpret_cast<const char*>(visited_array + pref_id), _MM_HINT_T0);
+                        if (search_vector_prefetch_lines > 0) {
+                            prefetch_lines_t1(reinterpret_cast<const char*>(key_data_ + static_cast<size_t>(pref_id) * dimension_),
+                                              static_cast<int32_t>(search_vector_prefetch_lines));
+                        }
+                    }
+                }
+
+                if (nbr >= cur_num_keys || visited_array[nbr] == visited_array_tag) continue;
+
                 visited_array[nbr] = visited_array_tag;
-                float dist = distance_->compare(key_data_ + nbr * dimension_, query_ptr, dimension_);
+                float dist = distance_->compare(key_data_ + static_cast<size_t>(nbr) * dimension_,
+                                                query_ptr, dimension_);
                 ++cmps;
                 search_queue.insert({nbr, dist, false});
             }
+        };
 
-            if (search_graph_fast_path_enabled_ && search_graph_prefetch_lines > 0 &&
-                j + search_graph_prefetch_lines >= cur_size && search_queue.has_unexpanded_node()) {
-                unsigned next_id = search_queue.next_unexpanded_id();
-                if (next_id != static_cast<unsigned>(-1) && static_cast<size_t>(next_id) + 1 < search_graph_offsets_.size()) {
-                    uint32_t next_offset = search_graph_offsets_[next_id];
-                    const uint32_t* next_nbrs = search_graph_neighbors_.data() + next_offset;
-                    prefetch_lines_t1(reinterpret_cast<const char*>(next_nbrs),
-                                      static_cast<int32_t>(search_graph_prefetch_lines));
-                    if (search_next_vector_prefetch_lines > 0) {
-                        prefetch_lines_t1(
-                            reinterpret_cast<const char*>(key_data_ + static_cast<size_t>(next_id) * dimension_),
-                            static_cast<int32_t>(search_next_vector_prefetch_lines));
-                    }
-                }
+        visit_neighbors(key_aux_graph_[cur_id]);
+        visit_neighbors(key_nav_graph_[cur_id]);
+
+        if (search_next_vector_prefetch_lines > 0 && search_queue.has_unexpanded_node()) {
+            unsigned next_id = search_queue.next_unexpanded_id();
+            if (next_id != static_cast<unsigned>(-1) && next_id < cur_num_keys) {
+                prefetch_lines_t1(reinterpret_cast<const char*>(key_data_ + static_cast<size_t>(next_id) * dimension_),
+                                  static_cast<int32_t>(search_next_vector_prefetch_lines));
             }
         }
     }
@@ -356,7 +307,6 @@ void IndexSymGraph::LoadIndex(const char* filename) {
     }
 
     num_keys_.store(n_keys);
-    BuildSearchGraphFastPath();
     in.close();
 
     std::cout << "Index loaded from " << filename << ", ep: " << key_ep_
@@ -388,7 +338,6 @@ void IndexSymGraph::ReserveKeyCapacity(uint32_t total_keys, const Parameters& pa
     if (total_keys <= key_aux_graph_.size()) {
         return;
     }
-    InvalidateSearchGraphFastPath();
 
     uint32_t M_bridge = parameters.Get<uint32_t>("M_bridge");
     uint32_t M_pjbp = parameters.Get<uint32_t>("M_pjbp");
@@ -419,7 +368,6 @@ void IndexSymGraph::ReserveQueryCapacity(uint32_t total_queries, const Parameter
     if (total_queries <= query_aux_graph_.size()) {
         return;
     }
-    InvalidateSearchGraphFastPath();
 
     uint32_t M_bridge = parameters.Get<uint32_t>("M_bridge");
     uint32_t M_pjbp = parameters.Get<uint32_t>("M_pjbp");
@@ -447,73 +395,6 @@ void IndexSymGraph::ReserveQueryCapacity(uint32_t total_queries, const Parameter
 void IndexSymGraph::Save(const char* filename) { SaveIndex(filename); }
 
 void IndexSymGraph::Load(const char* filename) { LoadIndex(filename); }
-
-void IndexSymGraph::SaveProjectionGraph(const char* filename) {
-    std::ofstream out(filename, std::ios::binary | std::ios::out);
-    if (!out.is_open()) {
-        throw std::runtime_error("cannot open file for saving projection graph");
-    }
-
-    out.write((char*)&key_ep_, sizeof(uint32_t));
-    uint32_t n_keys = num_keys_.load();
-    out.write((char*)&n_keys, sizeof(uint32_t));
-    uint8_t normalize_flag = need_normalize ? 1 : 0;
-    out.write((char*)&normalize_flag, sizeof(uint8_t));
-
-    uint64_t total_edges = 0;
-    for (uint32_t i = 0; i < n_keys; ++i) {
-        // Merge auxiliary + navigation neighbors into one search-only list.
-        uint32_t aux_size = key_aux_graph_[i].size();
-        uint32_t nav_size = key_nav_graph_[i].size();
-        uint32_t nbr_size = aux_size + nav_size;
-        out.write((char*)&nbr_size, sizeof(uint32_t));
-        out.write((char*)key_aux_graph_[i].data(), sizeof(uint32_t) * aux_size);
-        out.write((char*)key_nav_graph_[i].data(), sizeof(uint32_t) * nav_size);
-        total_edges += nbr_size;
-    }
-
-    out.close();
-    std::cout << "Projection graph saved to " << filename
-              << ", num_keys: " << n_keys
-              << ", avg_degree: " << (double)total_edges / n_keys << std::endl;
-}
-
-void IndexSymGraph::LoadProjectionGraph(const char* filename) {
-    std::ifstream in(filename, std::ios::binary);
-    if (!in.is_open()) {
-        throw std::runtime_error("cannot open file for loading projection graph");
-    }
-
-    in.read((char*)&key_ep_, sizeof(uint32_t));
-    uint32_t n_keys;
-    in.read((char*)&n_keys, sizeof(uint32_t));
-    uint8_t normalize_flag;
-    in.read((char*)&normalize_flag, sizeof(uint8_t));
-    need_normalize = (normalize_flag != 0);
-
-    num_keys_.store(n_keys);
-    key_aux_graph_.resize(n_keys);
-    key_nav_graph_.resize(n_keys);
-    key_locks_ = std::vector<std::mutex>(n_keys);
-
-    uint64_t total_edges = 0;
-    for (uint32_t i = 0; i < n_keys; ++i) {
-        uint32_t nbr_size;
-        in.read((char*)&nbr_size, sizeof(uint32_t));
-        key_aux_graph_[i].resize(nbr_size);
-        in.read((char*)key_aux_graph_[i].data(), sizeof(uint32_t) * nbr_size);
-        // Navigation graph stays empty because all search-only neighbors are loaded as auxiliary edges.
-        total_edges += nbr_size;
-    }
-
-    BuildSearchGraphFastPath();
-    in.close();
-    std::cout << "Projection graph loaded from " << filename
-              << ", ep: " << key_ep_
-              << ", num_keys: " << n_keys
-              << ", avg_degree: " << (double)total_edges / n_keys
-              << ", need_normalize: " << (need_normalize ? "true" : "false") << std::endl;
-}
 
 void IndexSymGraph::BruteForceKNN(const float* query, const float* data, uint32_t n_data, uint32_t k,
                                   std::vector<uint32_t>& result) {

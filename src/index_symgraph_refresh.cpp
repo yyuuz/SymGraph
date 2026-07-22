@@ -3,7 +3,6 @@
 namespace efanna2e {
 
 void IndexSymGraph::RefreshKeyGraphWithQ2K(const Parameters& parameters) {
-    InvalidateSearchGraphFastPath();
     uint32_t n_keys = num_keys_.load();
     uint32_t n_queries = num_queries_.load();
     uint32_t M_bridge = parameters.Get<uint32_t>("M_bridge");
@@ -110,7 +109,6 @@ void IndexSymGraph::RefreshKeyGraphWithQ2K(const Parameters& parameters) {
     if (enable_phase2 == 0) {
         std::cout << "  [Key] Phase 2 skipped (roar_phase2=0)" << std::endl;
         CalculateKeyEp();
-        BuildSearchGraphFastPath();
         return;
     }
 
@@ -166,7 +164,6 @@ void IndexSymGraph::RefreshKeyGraphWithQ2K(const Parameters& parameters) {
     }
 
     CalculateKeyEp();
-    BuildSearchGraphFastPath();
 }
 
 }  // namespace efanna2e

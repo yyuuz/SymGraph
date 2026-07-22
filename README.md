@@ -162,7 +162,7 @@ By default, the script evaluates on the retained WebVid query set and writes CSV
 ./result/symgraph_T1.csv
 ```
 
-For custom search parameters such as `L_pq`, prefetch knobs, or projection-only loading, invoke `build/tests/test_search_symgraph` directly.
+For custom search parameters such as `L_pq` or prefetch knobs, invoke `build/tests/test_search_symgraph` directly.
 
 ## 5. Run streaming evaluation
 

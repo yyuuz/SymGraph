@@ -60,10 +60,6 @@ class IndexSymGraph : public Index {
     void SaveIndex(const char* filename);
     void LoadIndex(const char* filename);
 
-    // Projection-graph persistence
-    void SaveProjectionGraph(const char* filename);
-    void LoadProjectionGraph(const char* filename);
-
     // External data attachment
     void LoadKeyData(const char* key_file);
 
@@ -158,19 +154,11 @@ class IndexSymGraph : public Index {
     std::atomic<double> time_same_modal_search_{0.0};
     std::atomic<double> time_phase2_build_{0.0};
 
-    // Read-only key-graph snapshot for search-only fast path.
-    std::vector<uint32_t> search_graph_offsets_;
-    std::vector<uint32_t> search_graph_neighbors_;
-    bool search_graph_fast_path_enabled_{false};
-
     // Build and search internals
     void ColdStartBuild(size_t cold_start_size, const Parameters& parameters);
 
     void CalculateKeyEp();
     void CalculateQueryEp();
-
-    void BuildSearchGraphFastPath();
-    void InvalidateSearchGraphFastPath();
 
     void SearchKeyGraphInternal(NeighborPriorityQueue& search_queue, const float* query, uint32_t tgt,
                                 const Parameters& parameters, boost::dynamic_bitset<>& visited,

@@ -29,7 +29,6 @@ void SetDefaultSearchPrefetchParams(efanna2e::Parameters& params) {
     params.Set<uint32_t>("search_entry_prefetch_lines", 4);
     params.Set<uint32_t>("search_current_graph_prefetch_lines", 2);
     params.Set<uint32_t>("search_vector_prefetch_lines", 2);
-    params.Set<uint32_t>("search_graph_prefetch_lines", 2);
     params.Set<uint32_t>("search_next_vector_prefetch_lines", 0);
 }
 
@@ -64,9 +63,7 @@ std::string BuildGtPath(const std::string& gt_dir, uint32_t base_size) {
 void SaveCheckpoint(efanna2e::IndexSymGraph& index, const fs::path& checkpoint_dir) {
     fs::create_directories(checkpoint_dir);
     fs::path index_path = checkpoint_dir / "symgraph.index";
-    fs::path proj_path = checkpoint_dir / "symgraph_proj.index";
     index.SaveIndex(index_path.c_str());
-    index.SaveProjectionGraph(proj_path.c_str());
 }
 
 int EvaluateAtCheckpoint(efanna2e::IndexSymGraph& index, const float* query_data, uint32_t q_pts, uint32_t q_dim,

@@ -153,7 +153,6 @@ void IndexSymGraph::AddKeyWithId(const float* key_vec, uint32_t k_new, const Par
 }
 
 uint32_t IndexSymGraph::AddQuery(const float* query_vec, const Parameters& parameters) {
-    InvalidateSearchGraphFastPath();
     uint32_t q_new = num_queries_.fetch_add(1);
     if (q_new >= query_aux_graph_.size()) {
         return q_new;
@@ -338,10 +337,6 @@ void IndexSymGraph::BatchAddQueriesWithIds(uint32_t query_begin_id, uint32_t que
     uint32_t enable_local_key_repair =
         GetOptionalParameter<uint32_t>(parameters, "enable_query_local_key_repair", 0);
 
-    if (enable_local_key_repair != 0) {
-        InvalidateSearchGraphFastPath();
-    }
-
     num_queries_.store(query_end_id);
     omp_set_num_threads(num_threads);
 
@@ -353,10 +348,6 @@ void IndexSymGraph::BatchAddQueriesWithIds(uint32_t query_begin_id, uint32_t que
         } else {
             AddQueryWithId(query_vec, qid, parameters);
         }
-    }
-
-    if (enable_local_key_repair != 0) {
-        BuildSearchGraphFastPath();
     }
 }
 

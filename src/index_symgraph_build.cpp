@@ -5,7 +5,6 @@ void IndexSymGraph::BuildSymGraph(size_t n_query, const float* query_data, size_
                                  const float* key_data, const Parameters& parameters) {
     std::cout << "Start building SYMGRAPH index" << std::endl;
     auto build_start = std::chrono::high_resolution_clock::now();
-    InvalidateSearchGraphFastPath();
 
     // Get parameters
     uint32_t M_bridge = parameters.Get<uint32_t>("M_bridge");
@@ -189,7 +188,6 @@ void IndexSymGraph::BuildSymGraph(size_t n_query, const float* query_data, size_
     // Recalculate entry points
     CalculateKeyEp();
     CalculateQueryEp();
-    BuildSearchGraphFastPath();
 
     auto build_end = std::chrono::high_resolution_clock::now();
     auto total_time =

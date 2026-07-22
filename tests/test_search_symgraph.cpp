@@ -50,10 +50,8 @@ int main(int argc, char **argv) {
     uint32_t search_entry_prefetch_lines = 4;
     uint32_t search_current_graph_prefetch_lines = 2;
     uint32_t search_vector_prefetch_lines = 2;
-    uint32_t search_graph_prefetch_lines = 2;
     uint32_t search_next_vector_prefetch_lines = 0;
     std::string evaluation_save_path = "";
-    bool use_projection = false;
 
     po::options_description desc{"Arguments"};
     try {
@@ -91,14 +89,9 @@ int main(int argc, char **argv) {
         desc.add_options()("search_vector_prefetch_lines",
                            po::value<uint32_t>(&search_vector_prefetch_lines)->default_value(2),
                            "Number of T1 cache lines to prefetch for future candidate vectors");
-        desc.add_options()("search_graph_prefetch_lines",
-                           po::value<uint32_t>(&search_graph_prefetch_lines)->default_value(2),
-                           "Number of T1 cache lines to prefetch for the next frontier adjacency list");
         desc.add_options()("search_next_vector_prefetch_lines",
                            po::value<uint32_t>(&search_next_vector_prefetch_lines)->default_value(0),
                            "Number of T1 cache lines to prefetch for the next frontier vector");
-        desc.add_options()("projection", po::bool_switch(&use_projection),
-                           "Load projection graph only (search-only index)");
 
         po::variables_map vm;
         po::store(po::parse_command_line(argc, argv, desc), vm);
@@ -136,7 +129,6 @@ int main(int argc, char **argv) {
     parameters.Set<uint32_t>("search_entry_prefetch_lines", search_entry_prefetch_lines);
     parameters.Set<uint32_t>("search_current_graph_prefetch_lines", search_current_graph_prefetch_lines);
     parameters.Set<uint32_t>("search_vector_prefetch_lines", search_vector_prefetch_lines);
-    parameters.Set<uint32_t>("search_graph_prefetch_lines", search_graph_prefetch_lines);
     parameters.Set<uint32_t>("search_next_vector_prefetch_lines", search_next_vector_prefetch_lines);
     omp_set_num_threads(num_threads);
 
@@ -163,11 +155,7 @@ int main(int argc, char **argv) {
 
     // Load index
     std::cout << "Loading index: " << index_file << std::endl;
-    if (use_projection) {
-        index.LoadProjectionGraph(index_file.c_str());
-    } else {
-        index.LoadIndex(index_file.c_str());
-    }
+    index.LoadIndex(index_file.c_str());
 
     // Load key data
     index.LoadKeyData(key_data_file.c_str());

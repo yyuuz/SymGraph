@@ -29,7 +29,6 @@ void SetDefaultSearchPrefetchParams(efanna2e::Parameters& params) {
     params.Set<uint32_t>("search_entry_prefetch_lines", 4);
     params.Set<uint32_t>("search_current_graph_prefetch_lines", 2);
     params.Set<uint32_t>("search_vector_prefetch_lines", 2);
-    params.Set<uint32_t>("search_graph_prefetch_lines", 2);
     params.Set<uint32_t>("search_next_vector_prefetch_lines", 0);
 }
 
@@ -156,7 +155,6 @@ int main(int argc, char** argv) {
     std::string query_eval_path;
     std::string gt_path;
     std::string output_index_path;
-    std::string output_proj_path;
     std::string output_dir;
     std::string eval_csv_path;
     std::string data_type;
@@ -193,8 +191,6 @@ int main(int argc, char** argv) {
                            "Groundtruth file in bin format");
         desc.add_options()("output_index_path", po::value<std::string>(&output_index_path)->default_value(""),
                            "Optional output full index path");
-        desc.add_options()("output_proj_path", po::value<std::string>(&output_proj_path)->default_value(""),
-                           "Optional output projection index path");
         desc.add_options()("output_dir", po::value<std::string>(&output_dir)->default_value(""),
                            "Optional root directory for checkpointed outputs");
         desc.add_options()("eval_csv_path", po::value<std::string>(&eval_csv_path)->default_value(""),
@@ -374,23 +370,17 @@ int main(int argc, char** argv) {
     auto save_and_eval = [&](uint32_t checkpoint_queries, const std::string& ckpt_dir_override,
                              const std::string& csv_override) -> int {
         std::string local_output_index = output_index_path;
-        std::string local_output_proj = output_proj_path;
         std::string local_eval_csv = eval_csv_path;
 
         if (!ckpt_dir_override.empty()) {
             fs::create_directories(ckpt_dir_override);
             local_output_index = (fs::path(ckpt_dir_override) / "symgraph.index").string();
-            local_output_proj = (fs::path(ckpt_dir_override) / "symgraph_proj.index").string();
             local_eval_csv = csv_override;
         }
 
         if (!local_output_index.empty()) {
             fs::create_directories(fs::path(local_output_index).parent_path());
             index.SaveIndex(local_output_index.c_str());
-        }
-        if (!local_output_proj.empty()) {
-            fs::create_directories(fs::path(local_output_proj).parent_path());
-            index.SaveProjectionGraph(local_output_proj.c_str());
         }
         if (!query_eval_path.empty() && !gt_path.empty() && !L_vec.empty()) {
             if (!local_eval_csv.empty()) {

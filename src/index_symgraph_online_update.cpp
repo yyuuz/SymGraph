@@ -2,7 +2,6 @@
 
 namespace efanna2e {
 uint32_t IndexSymGraph::AddKey(const float* key_vec, const Parameters& parameters) {
-    InvalidateSearchGraphFastPath();
     uint32_t k_new = num_keys_.fetch_add(1);
     if (k_new >= key_aux_graph_.size()) {
         return k_new;
