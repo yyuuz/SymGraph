@@ -8,10 +8,10 @@ void IndexSymGraph::EdgeCompactionWithQ2K(const Parameters& parameters) {
     uint32_t M_bridge = parameters.Get<uint32_t>("M_bridge");
     uint32_t M_sq = GetOptionalParameter<uint32_t>(parameters, "M_sq", M_bridge);
     uint32_t M_pjbp = parameters.Get<uint32_t>("M_pjbp");
-    uint32_t L_pjpq = GetOptionalParameter<uint32_t>(
-        parameters, "L_edge_compaction",
-        GetOptionalParameter<uint32_t>(parameters, "L_rebuild", parameters.Get<uint32_t>("L_pjpq")));
-    uint32_t enable_phase2 = GetOptionalParameter<uint32_t>(parameters, "roar_phase2", 1);
+    uint32_t L_pjpq = GetOptionalParameter<uint32_t>(parameters, "L_edge_compaction",
+                                                     parameters.Get<uint32_t>("L_pjpq"));
+    uint32_t enable_navigation_compaction =
+        GetOptionalParameter<uint32_t>(parameters, "enable_navigation_compaction", 1);
 
     if (n_keys == 0 || n_queries == 0) {
         std::cout << "  [Key] Skip Q2K-driven edge compaction due to empty data" << std::endl;
@@ -107,13 +107,13 @@ void IndexSymGraph::EdgeCompactionWithQ2K(const Parameters& parameters) {
         }
     }
 
-    if (enable_phase2 == 0) {
-        std::cout << "  [Key] Phase 2 skipped" << std::endl;
+    if (enable_navigation_compaction == 0) {
+        std::cout << "  [Key] Navigation compaction skipped" << std::endl;
         CalculateKeyEp();
         return;
     }
 
-    std::cout << "  [Key] Phase 2: navigation enhancement" << std::endl;
+    std::cout << "  [Key] Navigation compaction" << std::endl;
     std::vector<std::vector<uint32_t>> new_nav(n_keys);
 
 #pragma omp parallel for schedule(dynamic, 128)

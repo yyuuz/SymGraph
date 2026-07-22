@@ -74,22 +74,8 @@ class IndexSymGraph : public Index {
         visited_list_pool_ = new VisitedListPool(num_threads, pool_size);
     }
 
-    // Accessors
-    CompactGraph& GetKeyAuxGraph() { return key_aux_graph_; }
-    CompactGraph& GetQueryAuxGraph() { return query_aux_graph_; }
-    CompactGraph& GetKeyNavGraph() { return key_nav_graph_; }
-    CompactGraph& GetQueryNavGraph() { return query_nav_graph_; }
     uint32_t GetNumKeys() const { return num_keys_.load(); }
     uint32_t GetNumQueries() const { return num_queries_.load(); }
-    std::vector<std::vector<std::pair<float, uint32_t>>>& GetK2QBridge() { return k2q_bridge_; }
-    std::vector<std::vector<std::pair<float, uint32_t>>>& GetQ2KBridge() { return q2k_bridge_; }
-
-    // Diagnostic helpers
-    void SearchQueryGraph(const float* query, uint32_t k, const Parameters& parameters,
-                          std::vector<std::pair<float, uint32_t>>& results);
-
-    void SearchKeyGraph(const float* query, uint32_t k, const Parameters& parameters,
-                        std::vector<std::pair<float, uint32_t>>& results);
 
     // Capacity management
     void ReserveKeyCapacity(uint32_t total_keys, const Parameters& parameters);
@@ -191,9 +177,6 @@ class IndexSymGraph : public Index {
 
     void PropagateBridgeK2Q(uint32_t src_node, uint32_t des_node, uint32_t M_bridge);
     void PropagateBridgeQ2K(uint32_t src_node, uint32_t des_node, uint32_t M_bridge);
-
-    void BruteForceKNN(const float* query, const float* data, uint32_t n_data, uint32_t k,
-                       std::vector<uint32_t>& result);
 
     void RemoveKeyAuxReverseLinks(uint32_t key_id);
     void RepairKeyAuxNeighborhoodFromQuery(uint32_t query_id, const Parameters& parameters);
