@@ -197,6 +197,3 @@ prefix=../data/clip-webvid-2.5M
 - `tools/`: lightweight data conversion utilities.
 - `thirdparty/`: vendored dependencies required by the build.
 
-## License
-
-The SymGraph source code is released under the MIT License. Third-party components under `thirdparty/` retain their own licenses.
