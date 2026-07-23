@@ -79,34 +79,34 @@ cmake .. -DCMAKE_BUILD_TYPE=Release && make -j
 
 The retained experiment drivers are:
 
-- `test_build_symgraph`: build a SymGraph index, run edge compaction, save the index, and optionally evaluate search.
+- `test_build_symgraph`: build a SymGraph index, finalize the graph, save the index, and optionally evaluate search.
 - `update_test`: load a full SymGraph index, insert new key vectors, and save the updated index.
 - `search_test`: load the search portion of a saved index and evaluate search quality and throughput.
 
 3. Build Index
 
-The following example builds and compacts an index on WebVid-2.5M.
+The following example builds a SymGraph index on T2I-10M.
 
 - key_data_path: base key vectors.
 - query_data_path: training query vectors.
 - eval_query_path: evaluation queries.
 - gt_path: ground truth for evaluation queries.
-- index_save_path: where to save the full SymGraph index after edge compaction.
+- index_save_path: where to save the full SymGraph index.
 - M_bridge: bridge list budget.
 - M: graph degree budget.
 - L: beam width used during insertion and construction.
-- L_edge_compaction: beam width used during edge compaction.
-- T: number of threads used to build and compact the index.
+- L_edge_compaction: beam width used during graph finalization.
+- T: number of threads used to build the index.
 
 ```bash
-prefix=../data/clip-webvid-2.5M
-./tests/test_build_symgraph --data_type float --dist cosine \
---key_data_path ${prefix}/base.2.5M.fbin \
---query_data_path ${prefix}/query.train.2.5M.fbin \
+prefix=../data/t2i-10M
+./tests/test_build_symgraph --data_type float --dist ip \
+--key_data_path ${prefix}/base.10M.fbin \
+--query_data_path ${prefix}/query.train.10M.fbin \
 --eval_query_path ${prefix}/query.10k.fbin \
 --gt_path ${prefix}/gt.10k.ibin \
---index_save_path ../data/clip-webvid-2.5M/symgraph_webvid_2.5M_compacted.index \
---evaluation_save_path ../data/clip-webvid-2.5M/symgraph_webvid_2.5M_build_search.csv \
+--index_save_path ${prefix}/symgraph_t2i_10M.index \
+--evaluation_save_path ${prefix}/symgraph_t2i_10M_build_search.csv \
 --M_bridge 100 --M 35 --M_sq 100 \
 --L 500 --L_edge_compaction 500 \
 --cold_start_size 1000 \
@@ -114,10 +114,10 @@ prefix=../data/clip-webvid-2.5M
 --k 10 --search_threads 1 -T 64
 ```
 
-For T2I-10M, use `--dist ip` and replace the dataset paths:
+For WebVid-2.5M, use `--dist cosine` and replace the dataset paths:
 
 ```bash
-prefix=../data/t2i-10M
+prefix=../data/clip-webvid-2.5M
 ```
 
 For LAION-10M, use `--dist cosine` and replace the dataset paths:
@@ -140,13 +140,13 @@ The update driver loads an existing full SymGraph index, inserts new key vectors
 - T: number of insertion threads.
 
 ```bash
-prefix=../data/clip-webvid-2.5M
-./tests/update_test --data_type float --dist cosine \
---index_path ${prefix}/symgraph_webvid_2.5M_compacted.index \
---base_data_path ${prefix}/base.2.5M.fbin \
---query_data_path ${prefix}/query.train.2.5M.fbin \
---new_key_data_path ../data/streamtest/webvid/Kstream.fbin \
---output_index_path ${prefix}/symgraph_webvid_2.5M_updated.index \
+prefix=../data/t2i-10M
+./tests/update_test --data_type float --dist ip \
+--index_path ${prefix}/symgraph_t2i_10M.index \
+--base_data_path ${prefix}/base.10M.fbin \
+--query_data_path ${prefix}/query.train.10M.fbin \
+--new_key_data_path ../data/streamtest/t2i/Kstream.fbin \
+--output_index_path ${prefix}/symgraph_t2i_10M_updated.index \
 --M_bridge 100 --M 35 --L 500 \
 --batch_size 25000 --max_insert 0 -T 64
 ```
@@ -167,15 +167,15 @@ The search driver uses `LoadSearchIndex` and loads only the key-graph state need
 ```bash
 num_threads=1
 topk=10
-prefix=../data/clip-webvid-2.5M
-./tests/search_test --data_type float --dist cosine \
---index_path ${prefix}/symgraph_webvid_2.5M_compacted.index \
---key_data_path ${prefix}/base.2.5M.fbin \
+prefix=../data/t2i-10M
+./tests/search_test --data_type float --dist ip \
+--index_path ${prefix}/symgraph_t2i_10M.index \
+--key_data_path ${prefix}/base.10M.fbin \
 --query_path ${prefix}/query.10k.fbin \
 --gt_path ${prefix}/gt.10k.ibin \
 --L_pq 50 60 70 80 90 100 120 150 200 260 320 400 500 \
 --k ${topk} -T ${num_threads} \
---evaluation_save_path ${prefix}/symgraph_webvid_2.5M_search_top${topk}_T${num_threads}.csv
+--evaluation_save_path ${prefix}/symgraph_t2i_10M_search_top${topk}_T${num_threads}.csv
 ```
 
 ## Repository Organization
@@ -196,4 +196,3 @@ prefix=../data/clip-webvid-2.5M
 - `tests/`: retained build, update, and search experiment drivers.
 - `tools/`: lightweight data conversion utilities.
 - `thirdparty/`: vendored dependencies required by the build.
-
