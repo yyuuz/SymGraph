@@ -164,27 +164,6 @@ void IndexSymGraph::BuildSymGraph(size_t n_query, const float* query_data, size_
         std::chrono::duration_cast<std::chrono::duration<double>>(stream_end - stream_start).count();
     std::cout << "\nStreaming insertion time: " << stream_time << " seconds" << std::endl;
 
-    // Output detailed time breakdown
-    double total_accounted = time_cross_modal_search_.load() + time_bridge_maintenance_.load() +
-                             time_phase1_build_.load() + time_same_modal_search_.load() +
-                             time_phase2_build_.load();
-
-    std::cout << "\n=== Streaming Insertion Time Breakdown ===" << std::endl;
-    std::cout << "Cross-modal search:  " << std::fixed << std::setprecision(2)
-              << time_cross_modal_search_.load() << "s ("
-              << (time_cross_modal_search_.load()/total_accounted*100) << "%)" << std::endl;
-    std::cout << "Bridge maintenance:  " << time_bridge_maintenance_.load() << "s ("
-              << (time_bridge_maintenance_.load()/total_accounted*100) << "%)" << std::endl;
-    std::cout << "Phase1 build:        " << time_phase1_build_.load() << "s ("
-              << (time_phase1_build_.load()/total_accounted*100) << "%)" << std::endl;
-    std::cout << "Same-modal search:   " << time_same_modal_search_.load() << "s ("
-              << (time_same_modal_search_.load()/total_accounted*100) << "%)" << std::endl;
-    std::cout << "Phase2 build:        " << time_phase2_build_.load() << "s ("
-              << (time_phase2_build_.load()/total_accounted*100) << "%)" << std::endl;
-    std::cout << "Total accounted:     " << total_accounted << "s" << std::endl;
-    std::cout << "Other overhead:      " << (stream_time - total_accounted) << "s" << std::endl;
-    std::cout << "==========================================\n" << std::endl;
-
     // Recalculate entry points
     CalculateKeyEp();
     CalculateQueryEp();
