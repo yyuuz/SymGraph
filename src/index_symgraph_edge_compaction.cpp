@@ -35,7 +35,7 @@ void IndexSymGraph::EdgeCompactionWithQ2K(const Parameters& parameters) {
     compaction_params.Set<uint32_t>("L", L);
 
     std::cout << "\n========================================" << std::endl;
-    std::cout << "Edge Compaction with Q2K" << std::endl;
+    std::cout << "Edge Compaction" << std::endl;
     std::cout << "========================================" << std::endl;
     std::cout << "  Keys: " << n_keys << ", Queries: " << n_queries
               << ", M_sq: " << M_sq << ", M: " << M
@@ -61,10 +61,6 @@ void IndexSymGraph::EdgeCompactionWithQ2K(const Parameters& parameters) {
     }
     std::vector<std::vector<uint32_t>> supply_nbrs(n_keys);
 
-    std::atomic<uint64_t> phase1_attempt{0};
-    std::atomic<uint64_t> phase1_accepted{0};
-    std::atomic<uint64_t> phase2_attempt{0};
-    std::atomic<uint64_t> phase2_accepted{0};
     const uint32_t compaction_slack = SYMGRAPH_SLACK;
 
     auto prune_auxiliary_list = [&](uint32_t tgt, std::vector<uint32_t>& candidates,
@@ -136,10 +132,8 @@ void IndexSymGraph::EdgeCompactionWithQ2K(const Parameters& parameters) {
                     continue;
                 }
 
-                phase1_attempt.fetch_add(1);
                 if (des_nbrs.size() < M) {
                     des_nbrs.push_back(src_node);
-                    phase1_accepted.fetch_add(1);
                 } else {
                     need_prune = true;
                     candidates.reserve(des_nbrs.size() + 1);
@@ -151,9 +145,6 @@ void IndexSymGraph::EdgeCompactionWithQ2K(const Parameters& parameters) {
             if (need_prune) {
                 std::vector<uint32_t> pruned;
                 prune_auxiliary_list(des, candidates, pruned);
-                if (std::find(pruned.begin(), pruned.end(), src_node) != pruned.end()) {
-                    phase1_accepted.fetch_add(1);
-                }
                 std::lock_guard<std::mutex> guard(key_locks_[des]);
                 key_aux_graph_[des] = std::move(pruned);
             }
@@ -240,10 +231,8 @@ void IndexSymGraph::EdgeCompactionWithQ2K(const Parameters& parameters) {
                     continue;
                 }
 
-                phase2_attempt.fetch_add(1);
                 if (des_nbrs.size() < M_rev) {
                     des_nbrs.push_back(src_node);
-                    phase2_accepted.fetch_add(1);
                 } else {
                     need_prune = true;
                     candidates.reserve(des_nbrs.size() + 1);
@@ -255,9 +244,6 @@ void IndexSymGraph::EdgeCompactionWithQ2K(const Parameters& parameters) {
             if (need_prune) {
                 std::vector<uint32_t> pruned;
                 prune_navigation_list(des, candidates, pruned);
-                if (std::find(pruned.begin(), pruned.end(), src_node) != pruned.end()) {
-                    phase2_accepted.fetch_add(1);
-                }
                 std::lock_guard<std::mutex> guard(key_locks_[des]);
                 supply_nbrs[des] = std::move(pruned);
             }
@@ -277,8 +263,6 @@ void IndexSymGraph::EdgeCompactionWithQ2K(const Parameters& parameters) {
         vis_order_query.push_back(q);
     }
 
-    std::cout << "  [Key] Phase 1: projection graph build" << std::endl;
-    auto phase1_start = std::chrono::high_resolution_clock::now();
 #pragma omp parallel for schedule(static, 100)
     for (uint32_t it_q = 0; it_q < n_queries; ++it_q) {
         uint32_t q = vis_order_query[it_q];
@@ -308,47 +292,14 @@ void IndexSymGraph::EdgeCompactionWithQ2K(const Parameters& parameters) {
         projection_add_reverse(cur_tgt);
     }
 
-    std::atomic<uint32_t> degree_cnt(0);
-    std::atomic<uint32_t> zero_cnt(0);
 #pragma omp parallel for schedule(static, 100)
     for (uint32_t i = 0; i < n_keys; ++i) {
         uint32_t node = vis_order[i];
-        {
-            std::lock_guard<std::mutex> guard(key_locks_[node]);
-            if (key_aux_graph_[node].size() < M) {
-                degree_cnt.fetch_add(1);
-                if (key_aux_graph_[node].empty()) {
-                    zero_cnt.fetch_add(1);
-                }
-            }
-        }
         projection_add_reverse(node);
     }
-    std::cout << "Warning: " << degree_cnt.load() << " nodes have less than M neighbors." << std::endl;
-    std::cout << "Warning: " << zero_cnt.load() << " nodes have no neighbors." << std::endl;
-    {
-        double p1_rate = phase1_attempt.load() > 0 ? (100.0 * phase1_accepted.load() / phase1_attempt.load()) : 0.0;
-        std::cout << "=== Phase 1 (Projection) Acceptance Rate ===" << std::endl;
-        std::cout << "Phase 1: " << p1_rate << "% (" << phase1_accepted.load() << "/"
-                  << phase1_attempt.load() << ")" << std::endl;
-    }
-    {
-        double aux_degree_sum = 0.0;
-        uint32_t aux_max_degree = 0;
-        for (uint32_t i = 0; i < n_keys; ++i) {
-            uint32_t deg = static_cast<uint32_t>(key_aux_graph_[i].size());
-            aux_degree_sum += deg;
-            aux_max_degree = std::max(aux_max_degree, deg);
-        }
-        std::cout << "Phase 1 auxiliary graph avg degree: " << aux_degree_sum / n_keys
-                  << ", max: " << aux_max_degree << std::endl;
-    }
-    auto phase1_end = std::chrono::high_resolution_clock::now();
-    auto phase1_sec = std::chrono::duration_cast<std::chrono::duration<double>>(phase1_end - phase1_start).count();
-    std::cout << "Phase 1 time: " << phase1_sec << " seconds" << std::endl;
 
     if (enable_navigation_compaction == 0) {
-        std::cout << "  [Key] Phase 2 skipped" << std::endl;
+        std::cout << "  Navigation compaction skipped" << std::endl;
         CalculateKeyEp();
         return;
     }
@@ -359,8 +310,6 @@ void IndexSymGraph::EdgeCompactionWithQ2K(const Parameters& parameters) {
         supply_nbrs[i].reserve(M * 2 * compaction_slack);
     }
 
-    std::cout << "  [Key] Phase 2: connectivity enhancement using auxiliary and existing navigation edges" << std::endl;
-    auto phase2_start = std::chrono::high_resolution_clock::now();
 #pragma omp parallel for schedule(dynamic, 2048)
     for (uint32_t i = 0; i < n_keys; ++i) {
         uint32_t k = vis_order[i];
@@ -378,13 +327,6 @@ void IndexSymGraph::EdgeCompactionWithQ2K(const Parameters& parameters) {
             supply_nbrs[k] = std::move(pruned);
         }
         supply_add_reverse(k);
-    }
-    std::cout << "\nfinish connectivity enhancement" << std::endl;
-    {
-        double p2_rate = phase2_attempt.load() > 0 ? (100.0 * phase2_accepted.load() / phase2_attempt.load()) : 0.0;
-        std::cout << "=== Phase 2 (Connectivity) Acceptance Rate ===" << std::endl;
-        std::cout << "Phase 2: " << p2_rate << "% (" << phase2_accepted.load() << "/"
-                  << phase2_attempt.load() << ")" << std::endl;
     }
 
 #pragma omp parallel for schedule(dynamic, 2048)
@@ -413,7 +355,6 @@ void IndexSymGraph::EdgeCompactionWithQ2K(const Parameters& parameters) {
             supply_nbrs[node] = std::move(pruned);
         }
     }
-    std::cout << "finish connectivity enhancement degree check" << std::endl;
 
 #pragma omp parallel for schedule(dynamic, 100)
     for (uint32_t i = 0; i < n_keys; ++i) {
@@ -439,9 +380,6 @@ void IndexSymGraph::EdgeCompactionWithQ2K(const Parameters& parameters) {
             key_nav_graph_[i] = std::move(nav_neighbors);
         }
     }
-    auto phase2_end = std::chrono::high_resolution_clock::now();
-    auto phase2_sec = std::chrono::duration_cast<std::chrono::duration<double>>(phase2_end - phase2_start).count();
-    std::cout << "Phase 2 time: " << phase2_sec << " seconds" << std::endl;
 
     float aux_avg_degree = 0.0f;
     float nav_avg_degree = 0.0f;
